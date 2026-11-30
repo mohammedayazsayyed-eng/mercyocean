@@ -386,40 +386,6 @@ class _UmrahQuickReferenceScreenState extends State<UmrahQuickReferenceScreen> {
     );
   }
 
-  Widget _darkBanner({required String label, required String body}) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: UmrahTheme.primaryGreen,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: UmrahTheme.softGold,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            body,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              height: 1.45,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   // ===========================================================================
   // PAGES 1–15 (EXACT WORD-FOR-WORD CONTENT)
   // ===========================================================================
@@ -998,7 +964,7 @@ class _UmrahQuickReferenceScreenState extends State<UmrahQuickReferenceScreen> {
               physics: const NeverScrollableScrollPhysics(),
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
-              childAspectRatio: 0.95,
+              childAspectRatio: 0.8,
               children: steps.map((s) {
                 final isEnd = s.$3;
                 return Container(
@@ -1022,14 +988,17 @@ class _UmrahQuickReferenceScreenState extends State<UmrahQuickReferenceScreen> {
                         ),
                       ),
                       const SizedBox(height: 3),
-                      Text(
-                        s.$2,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: isEnd ? Colors.white : UmrahTheme.textPrimary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          height: 1.2,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          s.$2,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: isEnd ? Colors.white : UmrahTheme.textPrimary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            height: 1.2,
+                          ),
                         ),
                       ),
                     ],
@@ -1135,9 +1104,8 @@ class _UmrahQuickReferenceScreenState extends State<UmrahQuickReferenceScreen> {
         _sectionHeader(
           'BEFORE LEAVING MAKKAH · 13',
           'Farewell tawaf (Tawaf al-Wada\')',
-          // NOTE: Remove or customize this personal travel line before publishing to general users:
           subtitle:
-              'Your Tuesday 14:35 train: if you do it, make it the last thing before heading to the station.',
+              'If you perform it, make it the last thing you do before leaving Makkah.',
         ),
         _card(
           children: [
