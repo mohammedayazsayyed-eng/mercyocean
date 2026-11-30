@@ -12,6 +12,7 @@ import 'package:mercyocean/pages/books_page.dart';
 import 'package:mercyocean/pages/qiblah_compass_page.dart';
 import 'package:mercyocean/pages/nasheeds_page.dart';
 import 'package:mercyocean/pages/duas_page.dart';
+import 'package:mercyocean/pages/umrah_quick_reference_screen.dart';
 import 'app_theme.dart';
 import 'package:mercyocean/config/app_state.dart';
 
@@ -37,25 +38,19 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  //int _selectedNavIndex = 2; // Home is centre
-  // All 11 menu items matching the design
+  // All 12 menu items matching the 3x4 grid design
   final List<MenuItem> _menuItems = const [
     MenuItem(
       label: 'Golden Chain',
       asset: 'assets/images/icons/golden_chain.svg',
-      // route: PdfViewerScreen(media: WordpressMedia)
     ),
-
     MenuItem(
       label: 'Weekly Dhikr',
-      //icon: Icons.sync_outlined,
       asset: 'assets/images/icons/monthly_wird.svg',
-      // route: '/weekly-dhikr',
     ),
     MenuItem(
       label: 'Salah',
       asset: 'assets/images/icons/salat.svg',
-      // route: '/salat',
     ),
     MenuItem(
       label: 'Dalail Ul Khairat',
@@ -119,8 +114,6 @@ class _HomeScreenState extends State<HomeScreen> {
               style: TextStyle(
                 fontFamily: 'Neirizi',
                 fontSize: 26,
-                //color: Colors.white,
-                // ShaderMask needs white base
               ),
               textDirection: TextDirection.rtl,
             ),
@@ -156,19 +149,101 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ── Menu Grid ─────────────────────────────────────────
+  // ── Menu Grid + Full-Width Umrah Card ──────────────────
   Widget _buildGrid(BuildContext context, bool isDark, TextTheme textTheme) {
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 0.88,
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 0.88,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) =>
+                  _buildMenuCard(context, index, isDark, textTheme),
+              childCount: _menuItems.length,
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          sliver: SliverToBoxAdapter(
+            child: _buildUmrahBannerCard(context, isDark, textTheme),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildUmrahBannerCard(
+    BuildContext context,
+    bool isDark,
+    TextTheme textTheme,
+  ) {
+    final iconColor = isDark
+        ? AppColors.darkCardIconColors[0]
+        : AppColors.lightCardIconColors[0];
+
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const UmrahQuickReferenceScreen(),
+          ),
+        );
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        decoration: BoxDecoration(
+          gradient: AppGradients.cardGradient(index: 0, isDark: isDark),
+          borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+          boxShadow: isDark
+              ? AppShadows.cardShadowDark
+              : AppShadows.cardShadowLight,
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.mosque_outlined, size: 36, color: iconColor),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Umrah Quick Reference',
+                    style: textTheme.labelLarge?.copyWith(
+                      color: iconColor,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Hanafi Method · Ihram, Tawaf & Sa\'i',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: iconColor.withOpacity(0.8),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: iconColor.withOpacity(0.85),
+              size: 26,
+            ),
+          ],
+        ),
       ),
-      itemCount: _menuItems.length,
-      itemBuilder: (context, index) =>
-          _buildMenuCard(context, index, isDark, textTheme),
     );
   }
 
@@ -204,8 +279,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return GestureDetector(
       onTap: () => _handleNavigation(context, index),
-
-      // Navigate to the feature screen
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOut,
@@ -219,11 +292,8 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Icon
-            //Icon(item.icon, color: iconColor, size: 34),
             buildIcon(item, 40, iconColor),
             const SizedBox(height: 10),
-            // Label
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Text(
