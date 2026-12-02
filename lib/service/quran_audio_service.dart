@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:mercyocean/config/audio_config.dart';
 
 import 'audio_speed.dart';
 
@@ -29,8 +30,7 @@ class AyahTiming {
 /// Plays Qari Abdur Rahman Naqshbandi's 30 per-juz MP3s with ayah-level
 /// control, using the timing index in assets/data/qari_timings.json.
 class QuranAudioService {
-  static const String _baseUrl =
-      'https://pub-51e5db1746bd40cabed10bc6f62928e5.r2.dev';
+  static String get _baseUrl => AudioConfig.baseUrl;
   static const String _assetPath = 'assets/data/qari_timings.json';
   static final Dio _dio = Dio();
 

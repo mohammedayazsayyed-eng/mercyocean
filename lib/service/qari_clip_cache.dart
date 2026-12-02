@@ -1,14 +1,16 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:mercyocean/config/audio_config.dart';
+
 /// Downloads the Qari's per-ayah clips in the background so the next ayah is
 /// already on the phone when the current one ends (no pause between ayahs).
 class QariClipCache {
   QariClipCache._();
   static final QariClipCache instance = QariClipCache._();
 
-  static const String baseUrl =
-      'https://pub-51e5db1746bd40cabed10bc6f62928e5.r2.dev/qari';
+  /// Address comes from AudioConfig, so it can be changed without an app update.
+  static String get baseUrl => '${AudioConfig.baseUrl}/qari';
 
   final Directory _dir = Directory('${Directory.systemTemp.path}/qari_clips');
   final Map<String, Future<File?>> _inflight = {};

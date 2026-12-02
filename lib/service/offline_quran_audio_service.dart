@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:mercyocean/config/audio_config.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qcf_quran_plus/qcf_quran_plus.dart';
 
@@ -9,7 +10,7 @@ class OfflineQuranAudioService {
   static String ayahUrl(int surah, int ayah) {
     final s = surah.toString().padLeft(3, '0');
     final a = ayah.toString().padLeft(3, '0');
-    return 'https://pub-51e5db1746bd40cabed10bc6f62928e5.r2.dev/qari/$s$a.mp3';
+    return '${AudioConfig.baseUrl}/qari/$s$a.mp3';
   }
 
   static Future<Directory> _surahDir(int surah) async {
