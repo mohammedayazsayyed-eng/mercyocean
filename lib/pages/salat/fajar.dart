@@ -4,6 +4,7 @@ import 'package:flutter_html/flutter_html.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:mercyocean/models/wordpress_post_model.dart';
 import 'package:mercyocean/service/api_service.dart';
+import 'package:mercyocean/service/reading_zoom.dart';
 import 'package:mercyocean/config/app_theme.dart';
 
 class FajarPage extends StatefulWidget {
@@ -291,7 +292,7 @@ class _FajarPageState extends State<FajarPage> {
     return GestureDetector(
       onTap: _toggleOrPlayYasinFromTop,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
           gradient: active ? AppGradients.goldShimmer : null,
           color: active
@@ -314,7 +315,7 @@ class _FajarPageState extends State<FajarPage> {
               size: 15,
               color: active ? Colors.white : AppColors.gold,
             ),
-            const SizedBox(width: 3),
+            const SizedBox(width: 2),
             Text(
               'Yasin',
               style: TextStyle(
@@ -567,7 +568,7 @@ class _FajarPageState extends State<FajarPage> {
             ? AppShadows.navBarShadowDark
             : AppShadows.navBarShadowLight,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       child: Row(
         children: [
           GestureDetector(
@@ -588,7 +589,7 @@ class _FajarPageState extends State<FajarPage> {
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
           Expanded(
             child: ShaderMask(
               shaderCallback: (bounds) =>
@@ -600,16 +601,18 @@ class _FajarPageState extends State<FajarPage> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'Poppins',
-                  fontSize: 18,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
+          ReadingZoomButton(color: AppColors.gold, boxed: true),
+          const SizedBox(width: 6),
           _buildYasinTopPill(isDark),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           GestureDetector(
             onTap: () => setState(() => _showArabic = !_showArabic),
             child: Container(
@@ -632,7 +635,7 @@ class _FajarPageState extends State<FajarPage> {
                     duration: const Duration(milliseconds: 250),
                     curve: Curves.easeInOut,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
+                      horizontal: 8,
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
@@ -657,7 +660,7 @@ class _FajarPageState extends State<FajarPage> {
                     duration: const Duration(milliseconds: 250),
                     curve: Curves.easeInOut,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
+                      horizontal: 8,
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
@@ -696,11 +699,25 @@ class _FajarPageState extends State<FajarPage> {
     if (_error != null) return _buildError();
     if (_posts.isEmpty) return _buildEmpty(isDark);
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: _posts.map((post) => _buildContent(post, isDark)).toList(),
-      ),
+    return ValueListenableBuilder<double>(
+      valueListenable: readingZoomNotifier,
+      builder: (context, scale, _) {
+        return ReadingPinchZoom(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: Column(
+                children: _posts
+                    .map((post) => _buildContent(post, isDark))
+                    .toList(),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

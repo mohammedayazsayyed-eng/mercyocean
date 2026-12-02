@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:mercyocean/models/wordpress_post_model.dart';
 import 'package:mercyocean/service/api_service.dart';
+import 'package:mercyocean/service/reading_zoom.dart';
 import 'package:mercyocean/config/app_theme.dart';
 
 class AdhanPage extends StatefulWidget {
@@ -175,21 +176,28 @@ class _AdhanPageState extends State<AdhanPage> {
               ),
             ),
           ),
-          const Spacer(),
-          ShaderMask(
-            shaderCallback: (bounds) =>
-                AppGradients.goldShimmer.createShader(bounds),
-            child: const Text(
-              'Adhan',
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
+          const SizedBox(width: 8),
+          Expanded(
+            child: ShaderMask(
+              shaderCallback: (bounds) =>
+                  AppGradients.goldShimmer.createShader(bounds),
+              child: const Text(
+                'Adhan',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
+          ReadingZoomButton(color: AppColors.gold, boxed: true),
+          const SizedBox(width: 8),
           GestureDetector(
             onTap: () => setState(() => _showArabic = !_showArabic),
             child: Container(
@@ -276,11 +284,25 @@ class _AdhanPageState extends State<AdhanPage> {
     if (_error != null) return _buildError();
     if (_posts.isEmpty) return _buildEmpty(isDark);
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: _posts.map((post) => _buildContent(post, isDark)).toList(),
-      ),
+    return ValueListenableBuilder<double>(
+      valueListenable: readingZoomNotifier,
+      builder: (context, scale, _) {
+        return ReadingPinchZoom(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: Column(
+                children: _posts
+                    .map((post) => _buildContent(post, isDark))
+                    .toList(),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

@@ -129,7 +129,7 @@ void showReadingZoomSheet(BuildContext context) {
                       'Text Size',
                       style: TextStyle(
                         fontFamily: 'Poppins',
-                        fontSize: 17,
+                        fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -148,7 +148,7 @@ void showReadingZoomSheet(BuildContext context) {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     _ZoomStepButton(
@@ -156,11 +156,19 @@ void showReadingZoomSheet(BuildContext context) {
                       enabled: scale > kMinReadingZoom + 0.01,
                       onTap: () => setReadingZoom(scale - kReadingZoomStep),
                     ),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: SliderTheme(
                         data: SliderTheme.of(context).copyWith(
+                          trackHeight: 3,
+                          thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 6,
+                          ),
+                          overlayShape: const RoundSliderOverlayShape(
+                            overlayRadius: 12,
+                          ),
                           activeTrackColor: gold,
-                          inactiveTrackColor: gold.withValues(alpha: 0.25),
+                          inactiveTrackColor: gold.withValues(alpha: 0.2),
                           thumbColor: gold,
                         ),
                         child: Slider(
@@ -171,6 +179,7 @@ void showReadingZoomSheet(BuildContext context) {
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     _ZoomStepButton(
                       label: 'A+',
                       enabled: scale < kMaxReadingZoom - 0.01,
@@ -178,19 +187,19 @@ void showReadingZoomSheet(BuildContext context) {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 InkWell(
                   onTap: () => _promptExactZoomPercent(context, percent),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
+                      horizontal: 12,
+                      vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: gold.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: gold.withValues(alpha: 0.5)),
+                      color: gold.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: gold.withValues(alpha: 0.45)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -198,14 +207,14 @@ void showReadingZoomSheet(BuildContext context) {
                         Text(
                           '$percent%',
                           style: TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                            fontFamily: 'Nunito',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
                             color: isDark ? Colors.white : Colors.black87,
                           ),
                         ),
                         const SizedBox(width: 6),
-                        const Icon(Icons.edit_rounded, size: 15, color: gold),
+                        const Icon(Icons.edit_rounded, size: 14, color: gold),
                       ],
                     ),
                   ),
@@ -235,28 +244,27 @@ class _ZoomStepButton extends StatelessWidget {
     const gold = Color(0xFFD4AF37);
     return InkWell(
       onTap: enabled ? onTap : null,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(10),
       child: Container(
-        width: 52,
-        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: enabled
-              ? gold.withValues(alpha: 0.16)
-              : Colors.grey.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(12),
+              ? gold.withValues(alpha: 0.12)
+              : Colors.grey.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: enabled
-                ? gold.withValues(alpha: 0.6)
-                : Colors.grey.withValues(alpha: 0.3),
+                ? gold.withValues(alpha: 0.5)
+                : Colors.grey.withValues(alpha: 0.25),
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
+            fontFamily: 'Nunito',
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
             color: enabled ? gold : Colors.grey,
           ),
         ),
@@ -265,7 +273,7 @@ class _ZoomStepButton extends StatelessWidget {
   }
 }
 
-/// Compact AppBar magnifying glass button for Juz, Surah, Dalail, and Hizbu-l-Azam.
+/// Compact AppBar magnifying glass button for Juz, Surah, Dalail, Hizbu-l-Azam, and Salah.
 class ReadingZoomButton extends StatefulWidget {
   final Color color;
   final bool boxed;
