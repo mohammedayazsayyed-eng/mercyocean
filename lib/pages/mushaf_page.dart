@@ -26,6 +26,10 @@ class _MushafScreenState extends State<MushafScreen> {
   late ValueNotifier<List<HighlightVerse>> _activeHighlightsNotifier;
   late ValueNotifier<String> _hizbTextNotifier;
 
+  final TransformationController _zoomController = TransformationController();
+  double _mushafScale = 1.0;
+  bool _showZoomControls = false;
+
   Timer? _highlightTimer;
   int _selectedSurah = 1;
   int _currentPage = 1;
@@ -47,7 +51,7 @@ class _MushafScreenState extends State<MushafScreen> {
     _selectedSurah = initialSurah;
 
     _hizbTextNotifier = ValueNotifier(
-      '${getSurahName(initialSurah)} ${getSurahNameArabic(initialSurah)}',
+      '${getSurahName(initialSurah)}${getSurahNameArabic(initialSurah)}',
     );
     if (widget.highlightSurah != null && widget.highlightAyah != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -58,6 +62,12 @@ class _MushafScreenState extends State<MushafScreen> {
         );
       });
     }
+  }
+
+  void _setMushafZoom(double scale) {
+    final clamped = scale.clamp(1.0, 2.5);
+    _zoomController.value = Matrix4.diagonal3Values(clamped, clamped, 1.0);
+    setState(() => _mushafScale = clamped);
   }
 
   Color get _selectionColor => Theme.of(context).brightness == Brightness.dark
@@ -201,7 +211,7 @@ class _MushafScreenState extends State<MushafScreen> {
       _selectedSurah = surahNumber;
     });
     _hizbTextNotifier.value =
-        '${getSurahName(surahNumber)} ${getSurahNameArabic(surahNumber)}';
+        '${getSurahName(surahNumber)}${getSurahNameArabic(surahNumber)}';
   }
 
   void _handlePageChanged(int pageNumber) {
@@ -215,12 +225,13 @@ class _MushafScreenState extends State<MushafScreen> {
     });
     if (pageData.isNotEmpty) {
       _hizbTextNotifier.value =
-          '${getSurahName(currentSurah)} ${getSurahNameArabic(currentSurah)}';
+          '${getSurahName(currentSurah)}${getSurahNameArabic(currentSurah)}';
     }
   }
 
   @override
   void dispose() {
+    _zoomController.dispose();
     _pageController.dispose();
     _activeHighlightsNotifier.dispose();
     _hizbTextNotifier.dispose();
@@ -248,7 +259,10 @@ class _MushafScreenState extends State<MushafScreen> {
             color: Theme.of(context).scaffoldBackgroundColor,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
             boxShadow: [
-              BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 10),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 10,
+              ),
             ],
           ),
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
@@ -382,7 +396,7 @@ class _MushafScreenState extends State<MushafScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              '$surahNumber. ${surahRoman(surahNumber)}',
+                              '$surahNumber.${surahRoman(surahNumber)}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -418,7 +432,7 @@ class _MushafScreenState extends State<MushafScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '$surahNumber. ${surahRoman(surahNumber)}',
+                              '$surahNumber.${surahRoman(surahNumber)}',
                               maxLines: 1,
                               softWrap: false,
                               style: TextStyle(
@@ -483,6 +497,19 @@ class _MushafScreenState extends State<MushafScreen> {
               ]
             : [
                 IconButton(
+                  icon: Icon(
+                    _showZoomControls
+                        ? Icons.zoom_in_rounded
+                        : Icons.zoom_in_outlined,
+                    color: _mushafScale > 1.01
+                        ? const Color(0xFFD4AF37)
+                        : null,
+                  ),
+                  tooltip: 'Zoom Mushaf',
+                  onPressed: () =>
+                      setState(() => _showZoomControls = !_showZoomControls),
+                ),
+                IconButton(
                   icon: const Icon(Icons.bookmark_add_outlined),
                   tooltip: 'Select lines to bookmark',
                   onPressed: _enterSelectionMode,
@@ -490,62 +517,142 @@ class _MushafScreenState extends State<MushafScreen> {
               ],
       ),
       body: SafeArea(
-        child: SelectionContainer.disabled(
-          child: ValueListenableBuilder<List<HighlightVerse>>(
-            valueListenable: _activeHighlightsNotifier,
-            builder: (context, highlights, child) {
-              return QuranPageView(
-                isDarkMode: isDarkMode,
-                isTajweed: true,
-                pageController: _pageController,
-                highlights: highlights,
-                ayahStyle: TextStyle(
-                  color: Theme.of(context).textTheme.bodyLarge!.color,
+        child: Stack(
+          children: [
+            InteractiveViewer(
+              transformationController: _zoomController,
+              minScale: 1.0,
+              maxScale: 2.5,
+              panEnabled: _mushafScale > 1.01,
+              onInteractionEnd: (_) {
+                final current = _zoomController.value.getMaxScaleOnAxis();
+                if ((current - _mushafScale).abs() > 0.01) {
+                  setState(() => _mushafScale = current);
+                }
+              },
+              child: SelectionContainer.disabled(
+                child: ValueListenableBuilder<List<HighlightVerse>>(
+                  valueListenable: _activeHighlightsNotifier,
+                  builder: (context, highlights, child) {
+                    return QuranPageView(
+                      isDarkMode: isDarkMode,
+                      isTajweed: true,
+                      pageController: _pageController,
+                      highlights: highlights,
+                      ayahStyle: TextStyle(
+                        color: Theme.of(context).textTheme.bodyLarge!.color,
+                      ),
+                      onPageChanged: _handlePageChanged,
+                      onLongPress: (surahNumber, verseNumber, details) async {
+                        final currentPage = _pageController.hasClients
+                            ? _pageController.page!.toInt() + 1
+                            : widget.initialPage;
+
+                        if (_selectionMode) {
+                          _toggleAyahSelection(
+                            surahNumber,
+                            verseNumber,
+                            currentPage,
+                          );
+                          return;
+                        }
+
+                        _activeHighlightsNotifier.value = [
+                          ..._activeHighlightsNotifier.value,
+                          HighlightVerse(
+                            surah: surahNumber,
+                            verseNumber: verseNumber,
+                            page: currentPage,
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.amber.withValues(alpha: 0.5)
+                                    : Colors.amber.withValues(alpha: 0.4),
+                          ),
+                        ];
+
+                        await _showAyahDetails(
+                          context,
+                          surahNumber,
+                          verseNumber,
+                          currentPage,
+                        );
+
+                        // Remove the highlight once the details sheet is closed
+                        _activeHighlightsNotifier.value =
+                            _activeHighlightsNotifier.value
+                                .where(
+                                  (e) =>
+                                      e.surah != surahNumber ||
+                                      e.verseNumber != verseNumber,
+                                )
+                                .toList();
+                      },
+                    );
+                  },
                 ),
-                onPageChanged: _handlePageChanged,
-                onLongPress: (surahNumber, verseNumber, details) async {
-                  final currentPage = _pageController.hasClients
-                      ? _pageController.page!.toInt() + 1
-                      : widget.initialPage;
-
-                  if (_selectionMode) {
-                    _toggleAyahSelection(surahNumber, verseNumber, currentPage);
-                    return;
-                  }
-
-                  _activeHighlightsNotifier.value = [
-                    ..._activeHighlightsNotifier.value,
-                    HighlightVerse(
-                      surah: surahNumber,
-                      verseNumber: verseNumber,
-                      page: currentPage,
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? Colors.amber.withValues(alpha: 0.5)
-                          : Colors.amber.withValues(alpha: 0.4),
+              ),
+            ),
+            if (_showZoomControls)
+              Positioned(
+                bottom: 16,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
                     ),
-                  ];
-
-                  await _showAyahDetails(
-                    context,
-                    surahNumber,
-                    verseNumber,
-                    currentPage,
-                  );
-
-                  // Remove the highlight once the details sheet is closed
-                  _activeHighlightsNotifier.value = _activeHighlightsNotifier
-                      .value
-                      .where(
-                        (e) =>
-                            e.surah != surahNumber ||
-                            e.verseNumber != verseNumber,
-                      )
-                      .toList();
-                },
-              );
-            },
-          ),
-          ),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).cardColor.withValues(alpha: 0.95),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: const Color(0xFFD4AF37).withValues(alpha: 0.6),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.15),
+                          blurRadius: 10,
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.remove_circle_outline),
+                          color: const Color(0xFFD4AF37),
+                          onPressed: _mushafScale > 1.01
+                              ? () => _setMushafZoom(_mushafScale - 0.25)
+                              : null,
+                        ),
+                        GestureDetector(
+                          onTap: () => _setMushafZoom(1.0),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(
+                              '${(_mushafScale * 100).round()}%',
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.add_circle_outline),
+                          color: const Color(0xFFD4AF37),
+                          onPressed: _mushafScale < 2.49
+                              ? () => _setMushafZoom(_mushafScale + 0.25)
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
