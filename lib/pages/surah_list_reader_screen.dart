@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:just_audio/just_audio.dart';
@@ -7,9 +8,9 @@ import 'package:qcf_quran_plus/qcf_quran_plus.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:share_plus/share_plus.dart';
 import '../service/audio_speed.dart';
+import '../service/offline_quran_audio_service.dart';
 import '../service/quran_audio_service.dart';
 import '../service/qari_clip_cache.dart';
-import '../service/reciter.dart';
 import '../service/surah_names.dart';
 
 class SurahListReaderScreen extends StatefulWidget {
@@ -47,11 +48,17 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
   bool _qariLive = false; // the juz recording has taken over from the clip
   AyahTiming? _handoverTo;
 
+  // --- Offline Download State ---
+  bool _isSurahDownloaded = false;
+  bool _isCoveredByJuz = false;
+  bool _isDownloadingSurah = false;
+  double _downloadProgress = 0.0;
+  CancelToken? _downloadCancelToken;
+
   @override
   void initState() {
     super.initState();
     audioSpeedNotifier.addListener(_applySpeed);
-    reciterNotifier.addListener(_onReciterChanged);
     _selectedSurah = widget.initialSurah;
 
     if (widget.highlightAyah != null) {
@@ -74,16 +81,151 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
         _stopPlay();
       }
     });
+
+    _checkOfflineStatus();
+  }
+
+  Set<int> _juzNumbersForSurah(int surah) {
+    final firstJuz = getJuzNumber(surah, 1);
+    final lastJuz = getJuzNumber(surah, getVerseCount(surah));
+    return {for (int j = firstJuz; j <= lastJuz; j++) j};
+  }
+
+  Future<void> _checkOfflineStatus() async {
+    final juzNums = _juzNumbersForSurah(_selectedSurah);
+    bool coveredByJuz = true;
+    for (final j in juzNums) {
+      if (!await QuranAudioService.isJuzDownloaded(j)) {
+        coveredByJuz = false;
+        break;
+      }
+    }
+
+    final surahDownloaded = await OfflineQuranAudioService.isSurahDownloaded(
+      _selectedSurah,
+    );
+
+    if (mounted) {
+      setState(() {
+        _isCoveredByJuz = coveredByJuz;
+        _isSurahDownloaded = coveredByJuz || surahDownloaded;
+      });
+    }
+  }
+
+  Future<void> _handleDownloadTap() async {
+    final surah = _selectedSurah;
+
+    // If already downloading, tap cancels it
+    if (_isDownloadingSurah) {
+      _downloadCancelToken?.cancel();
+      setState(() {
+        _isDownloadingSurah = false;
+        _downloadProgress = 0.0;
+      });
+      return;
+    }
+
+    // If already downloaded, handle Juz-covered vs individual Surah
+    if (_isSurahDownloaded) {
+      if (_isCoveredByJuz) {
+        final juzNums = _juzNumbersForSurah(surah).toList()..sort();
+        final juzLabel = juzNums.map((j) => 'Juz $j').join(', ');
+
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Included in Downloaded Juz'),
+            content: Text(
+              'Surah ${surahRoman(surah)} is available offline as part of$juzLabel. '
+              'To remove it, manage $juzLabel from the Juz wise screen.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Remove Offline Audio?'),
+          content: Text(
+            'Delete downloaded audio for Surah ${surahRoman(surah)} to free up storage?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      );
+      if (confirm == true) {
+        await OfflineQuranAudioService.deleteSurah(surah);
+        await _checkOfflineStatus();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Offline audio removed')),
+          );
+        }
+      }
+      return;
+    }
+
+    // Start downloading
+    _downloadCancelToken = CancelToken();
+    setState(() {
+      _isDownloadingSurah = true;
+      _downloadProgress = 0.0;
+    });
+
+    try {
+      await OfflineQuranAudioService.downloadSurah(
+        surah: surah,
+        cancelToken: _downloadCancelToken,
+        onProgress: (p) {
+          if (mounted) setState(() => _downloadProgress = p);
+        },
+      );
+      if (mounted && !(_downloadCancelToken?.isCancelled ?? false)) {
+        setState(() {
+          _isDownloadingSurah = false;
+          _isSurahDownloaded = true;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Surah ${surahRoman(surah)} is now available offline',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted && !(_downloadCancelToken?.isCancelled ?? false)) {
+        setState(() => _isDownloadingSurah = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Download failed. Check your connection.'),
+          ),
+        );
+      }
+    }
   }
 
   String _ayahAudioUrl(int surahNumber, int verseNumber) {
     final surahPart = surahNumber.toString().padLeft(3, '0');
     final ayahPart = verseNumber.toString().padLeft(3, '0');
-    if (reciterNotifier.value == Reciter.naqshbandi) {
-      // Qari Abdur Rahman Naqshbandi: one clip per ayah (same layout as Alafasy)
-      return 'https://pub-51e5db1746bd40cabed10bc6f62928e5.r2.dev/qari/$surahPart$ayahPart.mp3';
-    }
-    return 'https://everyayah.com/data/Alafasy_128kbps/$surahPart$ayahPart.mp3';
+    return 'https://pub-51e5db1746bd40cabed10bc6f62928e5.r2.dev/qari/$surahPart$ayahPart.mp3';
   }
 
   // Highlights an ayah and scrolls to it
@@ -124,7 +266,7 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
     );
   }
 
-  // Qari: while this clip plays, load the juz recording at the NEXT ayah so it
+  // While this clip plays, load the juz recording at the NEXT ayah so it
   // can take over the moment the clip ends (continuous recitation).
   Future<void> _prepareHandover(int surah, int ayah, int sessionId) async {
     try {
@@ -140,23 +282,28 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
     }
   }
 
-  // Sets the audio of one ayah. For the Qari the clip comes from the phone if it
-  // was already downloaded; the next two ayahs are downloaded while it plays.
+  // Sets the audio of one ayah. Checks offline downloads first, then falls back
+  // to QariClipCache or streaming.
   Future<void> _setAyahSource(int surah, int ayah) async {
-    if (reciterNotifier.value == Reciter.naqshbandi) {
-      final cache = QariClipCache.instance;
-      final path = await cache.cachedPath(surah, ayah);
-      if (path != null) {
-        await _audioPlayer.setFilePath(path);
-      } else {
-        await _audioPlayer.setUrl(_ayahAudioUrl(surah, ayah));
-      }
-      final total = getVerseCount(surah);
-      for (int n = ayah + 1; n <= ayah + 2 && n <= total; n++) {
-        unawaited(cache.prefetch(surah, n));
-      }
+    final offlinePath = await OfflineQuranAudioService.localAyahPath(
+      surah,
+      ayah,
+    );
+    if (offlinePath != null) {
+      await _audioPlayer.setFilePath(offlinePath);
+      return;
+    }
+
+    final cache = QariClipCache.instance;
+    final path = await cache.cachedPath(surah, ayah);
+    if (path != null) {
+      await _audioPlayer.setFilePath(path);
     } else {
       await _audioPlayer.setUrl(_ayahAudioUrl(surah, ayah));
+    }
+    final total = getVerseCount(surah);
+    for (int n = ayah + 1; n <= ayah + 2 && n <= total; n++) {
+      unawaited(cache.prefetch(surah, n));
     }
   }
 
@@ -180,14 +327,21 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
       await _qari.player.pause();
       if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
 
-      // Qari, ayah 1 of a short surah: play straight from the juz recording
-      if (reciterNotifier.value == Reciter.naqshbandi &&
-          _currentPlayingAyah == 1 &&
-          getVerseCount(_selectedSurah) <= 60) {
+      final isAyahJuzOffline = await QuranAudioService.isJuzDownloaded(
+        getJuzNumber(_selectedSurah, _currentPlayingAyah),
+      );
+      if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
+
+      // Play straight from the juz recording if its Juz is downloaded offline,
+      // or when starting ayah 1 of a short surah online
+      if (isAyahJuzOffline ||
+          (_currentPlayingAyah == 1 &&
+              getVerseCount(_selectedSurah) <= 60 &&
+              !_isSurahDownloaded)) {
         await _audioPlayer.stop();
         if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
         _qariLive = false;
-        await _qari.playAyah(_selectedSurah, 1);
+        await _qari.playAyah(_selectedSurah, _currentPlayingAyah);
         if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
         _qariLive = true;
         return;
@@ -197,7 +351,7 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
       if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
 
       await _audioPlayer.setSpeed(audioSpeedNotifier.value);
-      if (reciterNotifier.value == Reciter.naqshbandi) {
+      if (!_isSurahDownloaded) {
         await _prepareHandover(_selectedSurah, _currentPlayingAyah, sessionId);
         if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
       }
@@ -222,7 +376,7 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
     if (_qariLive) return; // the juz recording is in control now
     final sessionId = _playSessionId;
 
-    if (reciterNotifier.value == Reciter.naqshbandi) {
+    if (!_isSurahDownloaded) {
       if (_handoverTo == null) {
         _debugNote('handover: no target');
       } else {
@@ -233,7 +387,7 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
         _debugNote(
           ok
               ? 'handover OK: juz recording took over (${sw.elapsedMilliseconds} ms)'
-              : 'handover FAILED (${sw.elapsedMilliseconds} ms): ${_qari.lastPrepError ?? "not ready in time"}',
+              : 'handover FAILED (${sw.elapsedMilliseconds} ms):${_qari.lastPrepError ?? "not ready in time"}',
         );
         if (ok) {
           _qariLive = true;
@@ -261,7 +415,7 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
       if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
 
       await _audioPlayer.setSpeed(audioSpeedNotifier.value);
-      if (reciterNotifier.value == Reciter.naqshbandi) {
+      if (!_isSurahDownloaded) {
         await _prepareHandover(_selectedSurah, _currentPlayingAyah, sessionId);
         if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
       }
@@ -274,15 +428,10 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
     }
   }
 
-  void _onReciterChanged() {
-    if (_isPlaying) _stopPlay();
-  }
-
   // Called as the Qari's recording moves from ayah to ayah: highlights it and,
   // when the recitation carries on into the next surah, follows it.
   void _onQariAyah(AyahTiming? t) {
     if (t == null || !mounted || !_isPlaying) return;
-    if (reciterNotifier.value != Reciter.naqshbandi) return;
     if (!_qariLive) return;
     if (t.surah == _selectedSurah && t.ayah == _currentPlayingAyah) return;
 
@@ -299,6 +448,7 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
       _selectedSurah = t.surah;
       _highlightsNotifier.value = [];
     });
+    _checkOfflineStatus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_isPlaying || sessionId != _playSessionId) return;
       if (_itemScrollController.isAttached) {
@@ -327,7 +477,7 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
     String text = getVerse(surahNumber, verseNumber, verseEndSymbol: true);
     text +=
         '\n\nSurah ${getSurahNameEnglish(surahNumber)} ($surahNumber:$verseNumber)';
-    text += '\n\nMercy Ocean App\nNaqshbandi Sufi Order';
+    text += '\n\nMercy Oceans App\nNaqshbandi Sufi Order';
     await Clipboard.setData(ClipboardData(text: text));
     if (mounted) {
       ScaffoldMessenger.of(
@@ -342,7 +492,7 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
     await SharePlus.instance.share(
       ShareParams(
         text:
-            '$text\n\nSurah $surahName ($surahNumber:$verseNumber)\n\nMercy Ocean App\nNaqshbandi Sufi Order',
+            '$text\n\nSurah$surahName ($surahNumber:$verseNumber)\n\nMercy Oceans App\nNaqshbandi Sufi Order',
       ),
     );
   }
@@ -350,12 +500,12 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
   @override
   void dispose() {
     _playSessionId++;
+    _downloadCancelToken?.cancel();
     _highlightsNotifier.dispose();
     _playerStateSubscription?.cancel();
     _qariAyahSub?.cancel();
     _qariStateSub?.cancel();
     audioSpeedNotifier.removeListener(_applySpeed);
-    reciterNotifier.removeListener(_onReciterChanged);
     _qari.dispose();
     _audioPlayer.dispose();
     super.dispose();
@@ -391,7 +541,7 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          '$surahNum. ${surahRoman(surahNum)}',
+                          '$surahNum.${surahRoman(surahNum)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -424,6 +574,7 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
                     _selectedSurah = value;
                     _highlightsNotifier.value = [];
                   });
+                  _checkOfflineStatus();
 
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (mounted && _itemScrollController.isAttached) {
@@ -437,7 +588,34 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
         ),
         centerTitle: true,
         actions: [
-          ReciterButton(color: primaryColor),
+          IconButton(
+            tooltip: _isDownloadingSurah
+                ? 'Cancel download'
+                : _isCoveredByJuz
+                ? 'Available offline via downloaded Juz'
+                : _isSurahDownloaded
+                ? 'Downloaded offline (tap to delete)'
+                : 'Download Surah for offline listening',
+            onPressed: _handleDownloadTap,
+            icon: _isDownloadingSurah
+                ? SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      value: _downloadProgress > 0 ? _downloadProgress : null,
+                      strokeWidth: 2.5,
+                      color: primaryColor,
+                    ),
+                  )
+                : Icon(
+                    _isSurahDownloaded
+                        ? Icons.download_done_rounded
+                        : Icons.download_for_offline_outlined,
+                    color: _isSurahDownloaded
+                        ? const Color(0xFFD4AF37)
+                        : primaryColor,
+                  ),
+          ),
           AudioSpeedButton(color: primaryColor),
         ],
       ),

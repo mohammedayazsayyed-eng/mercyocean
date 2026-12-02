@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'audio_speed.dart';
 
@@ -29,6 +32,7 @@ class QuranAudioService {
   static const String _baseUrl =
       'https://pub-51e5db1746bd40cabed10bc6f62928e5.r2.dev';
   static const String _assetPath = 'assets/data/qari_timings.json';
+  static final Dio _dio = Dio();
 
   final AudioPlayer player = AudioPlayer();
 
@@ -46,6 +50,78 @@ class QuranAudioService {
   StreamSubscription<PlayerState>? _stateSub;
 
   int? get loadedFileIndex => _loadedFileIndex;
+
+  // ---------------------------------------------------------------------------
+  // Offline Juz Download Helpers (juzNo is 1..30)
+  // ---------------------------------------------------------------------------
+
+  // the bucket's files are named like "01. cüz.mp3" (ü written as u + U+0308)
+  static String juzUrl(int juzNo) {
+    final nn = juzNo.toString().padLeft(2, '0');
+    return '$_baseUrl/${Uri.encodeComponent('$nn. cu\u0308z.mp3')}';
+  }
+
+  static Future<String> localJuzPath(int juzNo) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final folder = Directory('${dir.path}/qari_juz');
+    if (!await folder.exists()) {
+      await folder.create(recursive: true);
+    }
+    final nn = juzNo.toString().padLeft(2, '0');
+    return '${folder.path}/juz_$nn.mp3';
+  }
+
+  static Future<bool> isJuzDownloaded(int juzNo) async {
+    final path = await localJuzPath(juzNo);
+    final file = File(path);
+    return await file.exists() && await file.length() > 0;
+  }
+
+  static Future<String?> _localPathForFileIndex(int fileIndex) async {
+    final path = await localJuzPath(fileIndex + 1);
+    final file = File(path);
+    if (await file.exists() && await file.length() > 0) {
+      return path;
+    }
+    return null;
+  }
+
+  static Future<void> downloadJuz(
+    int juzNo, {
+    required void Function(double progress) onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    final savePath = await localJuzPath(juzNo);
+    final tempPath = '$savePath.part';
+
+    await _dio.download(
+      juzUrl(juzNo),
+      tempPath,
+      cancelToken: cancelToken,
+      onReceiveProgress: (received, total) {
+        if (total > 0) {
+          onProgress(received / total);
+        }
+      },
+    );
+
+    final tempFile = File(tempPath);
+    if (await tempFile.exists()) {
+      await tempFile.rename(savePath);
+    }
+  }
+
+  static Future<void> deleteJuz(int juzNo) async {
+    final path = await localJuzPath(juzNo);
+    final file = File(path);
+    if (await file.exists()) {
+      await file.delete();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Playback & Timing
+  // ---------------------------------------------------------------------------
 
   Future<void> init() async {
     if (_isLoaded) return;
@@ -100,11 +176,7 @@ class QuranAudioService {
     player.setSpeed(audioSpeedNotifier.value);
   }
 
-  // the bucket's files are named like "01. cüz.mp3" (ü written as u + U+0308)
-  String urlForFileIndex(int fileIndex) {
-    final nn = (fileIndex + 1).toString().padLeft(2, '0');
-    return '$_baseUrl/${Uri.encodeComponent('$nn. cu\u0308z.mp3')}';
-  }
+  String urlForFileIndex(int fileIndex) => juzUrl(fileIndex + 1);
 
   AyahTiming? timingFor(int surah, int ayah) => _byKey['$surah:$ayah'];
 
@@ -121,6 +193,15 @@ class QuranAudioService {
     _preparing = _prepare(surah, ayah);
   }
 
+  Future<void> _setJuzSource(int fileIndex, Duration start) async {
+    final localPath = await _localPathForFileIndex(fileIndex);
+    if (localPath != null) {
+      await player.setFilePath(localPath, initialPosition: start);
+    } else {
+      await player.setUrl(urlForFileIndex(fileIndex), initialPosition: start);
+    }
+  }
+
   Future<void> _prepare(int surah, int ayah) async {
     try {
       await init();
@@ -134,8 +215,7 @@ class QuranAudioService {
         await player.seek(start);
       } else {
         _loadedFileIndex = null;
-        await player.setUrl(urlForFileIndex(target.fileIndex),
-            initialPosition: start);
+        await _setJuzSource(target.fileIndex, start);
         if (token != _playToken) return;
         _loadedFileIndex = target.fileIndex;
       }
@@ -185,8 +265,7 @@ class QuranAudioService {
     } else {
       _loadedFileIndex = null;
       try {
-        await player.setUrl(urlForFileIndex(target.fileIndex),
-            initialPosition: start);
+        await _setJuzSource(target.fileIndex, start);
       } catch (e) {
         _loadedFileIndex = null;
         rethrow;

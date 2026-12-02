@@ -6,6 +6,7 @@ import 'package:mercyocean/pages/surah_list_reader_screen.dart';
 import 'package:mercyocean/pages/juz_list_screen.dart';
 import 'package:mercyocean/service/mushaf_bookmark_service.dart';
 import 'package:qcf_quran_plus/qcf_quran_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 // import '../config/app_theme.dart';
 // import '../models/quran_model.dart';
 // import '../service/quran_service.dart';
@@ -86,8 +87,11 @@ class _QuranPageState extends State<QuranPage> {
         actions: [
           IconButton(
             icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode),
-            onPressed: () {
-              themeNotifier.value = isDark ? ThemeMode.light : ThemeMode.dark;
+            onPressed: () async {
+              final newIsDark = !isDark;
+              themeNotifier.value = newIsDark ? ThemeMode.dark : ThemeMode.light;
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setBool('isDarkMode', newIsDark);
             },
           ),
         ],

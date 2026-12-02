@@ -10,7 +10,6 @@ import 'juz_data.dart';
 import '../service/audio_speed.dart';
 import '../service/quran_audio_service.dart';
 import '../service/qari_clip_cache.dart';
-import '../service/reciter.dart';
 
 class JuzReaderScreen extends StatefulWidget {
   final int juz;
@@ -55,7 +54,6 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
   void initState() {
     super.initState();
     audioSpeedNotifier.addListener(_applySpeed);
-    reciterNotifier.addListener(_onReciterChanged);
     _juz = widget.juz;
     _segments = juzSegments(_juz);
     _chipKeys = List.generate(_segments.length, (_) => GlobalKey());
@@ -80,11 +78,7 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
   String _ayahAudioUrl(int surahNumber, int verseNumber) {
     final surahPart = surahNumber.toString().padLeft(3, '0');
     final ayahPart = verseNumber.toString().padLeft(3, '0');
-    if (reciterNotifier.value == Reciter.naqshbandi) {
-      // Qari Abdur Rahman Naqshbandi: one clip per ayah (same layout as Alafasy)
-      return 'https://pub-51e5db1746bd40cabed10bc6f62928e5.r2.dev/qari/$surahPart$ayahPart.mp3';
-    }
-    return 'https://everyayah.com/data/Alafasy_128kbps/$surahPart$ayahPart.mp3';
+    return 'https://pub-51e5db1746bd40cabed10bc6f62928e5.r2.dev/qari/$surahPart$ayahPart.mp3';
   }
 
   // ---------------------------------------------------------------------------
@@ -207,7 +201,7 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
     );
   }
 
-  // Qari: while this clip plays, load the juz recording at the NEXT ayah so it
+  // While this clip plays, load the juz recording at the NEXT ayah so it
   // can take over the moment the clip ends (continuous recitation).
   Future<void> _prepareHandover(int surah, int ayah, int sessionId) async {
     try {
@@ -223,23 +217,18 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
     }
   }
 
-  // Sets the audio of one ayah. For the Qari the clip comes from the phone if it
-  // was already downloaded; the next two ayahs are downloaded while it plays.
+  // Sets the audio of one ayah from cache or URL, and prefetches the next two.
   Future<void> _setAyahSource(int surah, int ayah) async {
-    if (reciterNotifier.value == Reciter.naqshbandi) {
-      final cache = QariClipCache.instance;
-      final path = await cache.cachedPath(surah, ayah);
-      if (path != null) {
-        await _audioPlayer.setFilePath(path);
-      } else {
-        await _audioPlayer.setUrl(_ayahAudioUrl(surah, ayah));
-      }
-      final total = getVerseCount(surah);
-      for (int n = ayah + 1; n <= ayah + 2 && n <= total; n++) {
-        unawaited(cache.prefetch(surah, n));
-      }
+    final cache = QariClipCache.instance;
+    final path = await cache.cachedPath(surah, ayah);
+    if (path != null) {
+      await _audioPlayer.setFilePath(path);
     } else {
       await _audioPlayer.setUrl(_ayahAudioUrl(surah, ayah));
+    }
+    final total = getVerseCount(surah);
+    for (int n = ayah + 1; n <= ayah + 2 && n <= total; n++) {
+      unawaited(cache.prefetch(surah, n));
     }
   }
 
@@ -267,10 +256,12 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
       await _qari.player.pause();
       if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
 
-      // Qari, ayah 1 of a short surah: play straight from the juz recording
-      if (reciterNotifier.value == Reciter.naqshbandi &&
-          ayah == 1 &&
-          getVerseCount(surah) <= 60) {
+      final isJuzOffline = await QuranAudioService.isJuzDownloaded(_juz);
+      if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
+
+      // Play straight from the juz recording if downloaded offline,
+      // or when starting ayah 1 of a short surah
+      if (isJuzOffline || (ayah == 1 && getVerseCount(surah) <= 60)) {
         await _audioPlayer.stop();
         if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
         _qariLive = false;
@@ -284,10 +275,8 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
       if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
 
       await _audioPlayer.setSpeed(audioSpeedNotifier.value);
-      if (reciterNotifier.value == Reciter.naqshbandi) {
-        await _prepareHandover(surah, ayah, sessionId);
-        if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
-      }
+      await _prepareHandover(surah, ayah, sessionId);
+      if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
 
       await _audioPlayer.play();
     } catch (e) {
@@ -307,25 +296,23 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
     if (_qariLive) return; // the juz recording is in control now
     final sessionId = _playSessionId;
 
-    if (reciterNotifier.value == Reciter.naqshbandi) {
-      if (_handoverTo == null) {
-        _debugNote('handover: no target');
-      } else {
-        final next = _handoverTo!;
-        final sw = Stopwatch()..start();
-        final ok = await _qari.playPrepared();
-        if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
-        _debugNote(
-          ok
-              ? 'handover OK: juz recording took over (${sw.elapsedMilliseconds} ms)'
-              : 'handover FAILED (${sw.elapsedMilliseconds} ms):${_qari.lastPrepError ?? "not ready in time"}',
-        );
-        if (ok) {
-          _qariLive = true;
-          _handoverTo = null;
-          _onQariAyah(next);
-          return;
-        }
+    if (_handoverTo == null) {
+      _debugNote('handover: no target');
+    } else {
+      final next = _handoverTo!;
+      final sw = Stopwatch()..start();
+      final ok = await _qari.playPrepared();
+      if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
+      _debugNote(
+        ok
+            ? 'handover OK: juz recording took over (${sw.elapsedMilliseconds} ms)'
+            : 'handover FAILED (${sw.elapsedMilliseconds} ms):${_qari.lastPrepError ?? "not ready in time"}',
+      );
+      if (ok) {
+        _qariLive = true;
+        _handoverTo = null;
+        _onQariAyah(next);
+        return;
       }
     }
 
@@ -352,10 +339,6 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
     await _stopPlay();
   }
 
-  void _onReciterChanged() {
-    if (_isPlaying) _stopPlay();
-  }
-
   // Finds the juz and surah portion that hold a given ayah.
   ({int juz, int seg})? _locate(int surah, int ayah) {
     for (int j = 1; j <= kTotalJuz; j++) {
@@ -374,7 +357,6 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
   // when the recitation crosses into another surah or juz, moves the screen.
   void _onQariAyah(AyahTiming? t) {
     if (t == null || !mounted || !_isPlaying) return;
-    if (reciterNotifier.value != Reciter.naqshbandi) return;
     if (!_qariLive) return;
     if (t.surah == _playingSurah && t.ayah == _playingAyah) return;
 
@@ -424,7 +406,7 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
     String text = getVerse(surahNumber, verseNumber, verseEndSymbol: true);
     text +=
         '\n\nSurah ${getSurahNameEnglish(surahNumber)} ($surahNumber:$verseNumber)';
-    text += '\n\nMercy Ocean App\nNaqshbandi Sufi Order';
+    text += '\n\nMercy Oceans App\nNaqshbandi Sufi Order';
     await Clipboard.setData(ClipboardData(text: text));
     if (mounted) {
       ScaffoldMessenger.of(
@@ -439,7 +421,7 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
     await SharePlus.instance.share(
       ShareParams(
         text:
-            '$text\n\nSurah $surahName ($surahNumber:$verseNumber)\n\nMercy Ocean App\nNaqshbandi Sufi Order',
+            '$text\n\nSurah $surahName ($surahNumber:$verseNumber)\n\nMercy Oceans App\nNaqshbandi Sufi Order',
       ),
     );
   }
@@ -451,7 +433,6 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
     _qariAyahSub?.cancel();
     _qariStateSub?.cancel();
     audioSpeedNotifier.removeListener(_applySpeed);
-    reciterNotifier.removeListener(_onReciterChanged);
     _qari.dispose();
     _audioPlayer.dispose();
     _chipScrollController.dispose();
@@ -629,7 +610,6 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
         ),
         centerTitle: true,
         actions: [
-          ReciterButton(color: primaryColor),
           AudioSpeedButton(color: primaryColor),
           IconButton(
             icon: Icon(Icons.format_list_bulleted, color: primaryColor),

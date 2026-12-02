@@ -1,11 +1,128 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:qcf_quran_plus/qcf_quran_plus.dart';
 
+import '../service/quran_audio_service.dart';
 import 'juz_data.dart';
 import 'juz_reader_screen.dart';
 
-class JuzListScreen extends StatelessWidget {
+class JuzListScreen extends StatefulWidget {
   const JuzListScreen({super.key});
+
+  @override
+  State<JuzListScreen> createState() => _JuzListScreenState();
+}
+
+class _JuzListScreenState extends State<JuzListScreen> {
+  final Set<int> _downloaded = {};
+  final Map<int, double> _progress = {};
+  final Map<int, CancelToken> _cancelTokens = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDownloadedStatus();
+  }
+
+  Future<void> _loadDownloadedStatus() async {
+    final found = <int>{};
+    for (int j = 1; j <= kTotalJuz; j++) {
+      if (await QuranAudioService.isJuzDownloaded(j)) {
+        found.add(j);
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _downloaded
+          ..clear()
+          ..addAll(found);
+      });
+    }
+  }
+
+  Future<void> _handleDownloadTap(int juzNo) async {
+    // Cancel active download
+    if (_cancelTokens.containsKey(juzNo)) {
+      _cancelTokens[juzNo]?.cancel();
+      _cancelTokens.remove(juzNo);
+      setState(() => _progress.remove(juzNo));
+      return;
+    }
+
+    // Delete already downloaded Juz
+    if (_downloaded.contains(juzNo)) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Remove Juz $juzNo Audio?'),
+          content: const Text(
+            'Delete this downloaded Juz to free up storage on your device?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      );
+      if (confirm == true) {
+        await QuranAudioService.deleteJuz(juzNo);
+        if (mounted) {
+          setState(() => _downloaded.remove(juzNo));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Juz $juzNo offline audio removed')),
+          );
+        }
+      }
+      return;
+    }
+
+    // Start downloading Juz MP3
+    final token = CancelToken();
+    _cancelTokens[juzNo] = token;
+    setState(() => _progress[juzNo] = 0.0);
+
+    try {
+      await QuranAudioService.downloadJuz(
+        juzNo,
+        cancelToken: token,
+        onProgress: (p) {
+          if (mounted) setState(() => _progress[juzNo] = p);
+        },
+      );
+      if (mounted && !token.isCancelled) {
+        _cancelTokens.remove(juzNo);
+        setState(() {
+          _progress.remove(juzNo);
+          _downloaded.add(juzNo);
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Juz $juzNo is now available offline')),
+        );
+      }
+    } catch (_) {
+      if (mounted && !token.isCancelled) {
+        _cancelTokens.remove(juzNo);
+        setState(() => _progress.remove(juzNo));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to download Juz $juzNo')),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final token in _cancelTokens.values) {
+      token.cancel();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +150,10 @@ class JuzListScreen extends StatelessWidget {
                 .toList();
             final surahPreview = names.length <= 3
                 ? names.join(', ')
-                : '${names.take(2).join(', ')} ... ${names.last}';
+                : '${names.take(2).join(', ')} ...${names.last}';
+
+            final isDownloading = _progress.containsKey(juzNo);
+            final isDownloaded = _downloaded.contains(juzNo);
 
             return Card(
               elevation: 1,
@@ -72,13 +192,47 @@ class JuzListScreen extends StatelessWidget {
                   style: const TextStyle(fontFamily: 'Poppins', fontSize: 12),
                 ),
                 isThreeLine: true,
-                trailing: Text(
-                  getSurahNameArabic(first.surah),
-                  style: TextStyle(
-                    color: primaryColor,
-                    fontFamily: 'Neirizi',
-                    fontSize: 18,
-                  ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      getSurahNameArabic(first.surah),
+                      style: TextStyle(
+                        color: primaryColor,
+                        fontFamily: 'Neirizi',
+                        fontSize: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: isDownloading
+                          ? 'Cancel download'
+                          : isDownloaded
+                          ? 'Downloaded offline (tap to delete)'
+                          : 'Download Juz $juzNo for offline listening',
+                      onPressed: () => _handleDownloadTap(juzNo),
+                      icon: isDownloading
+                          ? SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                value: _progress[juzNo]! > 0
+                                    ? _progress[juzNo]
+                                    : null,
+                                strokeWidth: 2.5,
+                                color: primaryColor,
+                              ),
+                            )
+                          : Icon(
+                              isDownloaded
+                                  ? Icons.download_done_rounded
+                                  : Icons.download_for_offline_outlined,
+                              color: isDownloaded
+                                  ? const Color(0xFFD4AF37)
+                                  : primaryColor,
+                            ),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -87,4 +241,4 @@ class JuzListScreen extends StatelessWidget {
       ),
     );
   }
-}
+} 
