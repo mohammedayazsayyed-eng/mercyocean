@@ -627,228 +627,235 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
             _buildSegmentBar(primaryColor),
             Expanded(
               child: ReadingPinchZoom(
-                child: QuranSurahListView(
-                  key: ValueKey('juz$_juz-seg$_segmentIndex'),
-                  surahNumber: seg.surah,
-                  highlights: _highlights,
-                  itemScrollController: _itemScrollController,
-                  fontSize: 25,
-                  initialScrollIndex: seg.startAyah == 1 ? 0 : seg.startAyah,
-                  isTajweed: true,
-                  isDarkMode: isDark,
-                  ayahBuilder:
-                      (
-                        context,
-                        surahNumber,
-                        verseNumber,
-                        pageNumber,
-                        othmanicText,
-                        isHighlighted,
-                        highlightColor,
-                      ) {
-                        // Only show the ayahs that belong to this Juz.
-                        if (verseNumber < seg.startAyah ||
-                            verseNumber > seg.endAyah) {
-                          return const SizedBox.shrink();
-                        }
+                child: ValueListenableBuilder<double>(
+                  valueListenable: readingZoomNotifier,
+                  builder: (context, scale, _) {
+                    return QuranSurahListView(
+                      key: ValueKey('juz$_juz-seg$_segmentIndex'),
+                      surahNumber: seg.surah,
+                      highlights: _highlights,
+                      itemScrollController: _itemScrollController,
+                      fontSize: 25 * scale,
+                      initialScrollIndex: seg.startAyah == 1
+                          ? 0
+                          : seg.startAyah,
+                      isTajweed: true,
+                      isDarkMode: isDark,
+                      ayahBuilder:
+                          (
+                            context,
+                            surahNumber,
+                            verseNumber,
+                            pageNumber,
+                            othmanicText,
+                            isHighlighted,
+                            highlightColor,
+                          ) {
+                            // Only show the ayahs that belong to this Juz.
+                            if (verseNumber < seg.startAyah ||
+                                verseNumber > seg.endAyah) {
+                              return const SizedBox.shrink();
+                            }
 
-                        final bool isCurrentlyPlaying =
-                            _isPlaying &&
-                            _playingSurah == surahNumber &&
-                            _playingAyah == verseNumber;
-                        final bool isSajdah = isSajdahAyah(
-                          surahNumber,
-                          verseNumber,
-                        );
+                            final bool isCurrentlyPlaying =
+                                _isPlaying &&
+                                _playingSurah == surahNumber &&
+                                _playingAyah == verseNumber;
+                            final bool isSajdah = isSajdahAyah(
+                              surahNumber,
+                              verseNumber,
+                            );
 
-                        final Widget card = SajdahGlowWrapper(
-                          isSajdah: isSajdah,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 300),
-                            margin: isSajdah
-                                ? EdgeInsets.zero
-                                : const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 8,
+                            final Widget card = SajdahGlowWrapper(
+                              isSajdah: isSajdah,
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 300),
+                                margin: isSajdah
+                                    ? EdgeInsets.zero
+                                    : const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 8,
+                                      ),
+                                decoration: BoxDecoration(
+                                  color: isHighlighted
+                                      ? highlightColor.withValues(alpha: 0.15)
+                                      : Theme.of(context).cardColor,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: isHighlighted
+                                        ? highlightColor
+                                        : isSajdah
+                                        ? const Color(0xFFD4AF37)
+                                        : primaryColor.withValues(alpha: 0.1),
+                                    width: (isHighlighted || isSajdah)
+                                        ? 1.5
+                                        : 1,
                                   ),
-                            decoration: BoxDecoration(
-                              color: isHighlighted
-                                  ? highlightColor.withValues(alpha: 0.15)
-                                  : Theme.of(context).cardColor,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: isHighlighted
-                                    ? highlightColor
-                                    : isSajdah
-                                    ? const Color(0xFFD4AF37)
-                                    : primaryColor.withValues(alpha: 0.1),
-                                width: (isHighlighted || isSajdah) ? 1.5 : 1,
+                                  boxShadow: [
+                                    if (!isDark && !isHighlighted)
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.03,
+                                        ),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: primaryColor.withValues(
+                                          alpha: 0.05,
+                                        ),
+                                        borderRadius:
+                                            const BorderRadius.vertical(
+                                              top: Radius.circular(15),
+                                            ),
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 4,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: primaryColor
+                                                      .withValues(alpha: 0.1),
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                ),
+                                                child: Text(
+                                                  ' $verseNumber',
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                    color: primaryColor,
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (isSajdah) const SajdahBadge(),
+                                            ],
+                                          ),
+                                          Row(
+                                            children: [
+                                              InkWell(
+                                                onTap: () => _togglePlay(
+                                                  surahNumber,
+                                                  verseNumber,
+                                                ),
+                                                child: Icon(
+                                                  isCurrentlyPlaying
+                                                      ? Icons
+                                                            .pause_circle_filled
+                                                      : Icons
+                                                            .play_circle_outline,
+                                                  size: 26,
+                                                  color: isCurrentlyPlaying
+                                                      ? const Color(0xFFD4AF37)
+                                                      : primaryColor,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 16),
+                                              InkWell(
+                                                onTap: () => _copyAyah(
+                                                  surahNumber,
+                                                  verseNumber,
+                                                ),
+                                                child: Icon(
+                                                  Icons.copy,
+                                                  size: 18,
+                                                  color: primaryColor,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 16),
+                                              InkWell(
+                                                onTap: () => _shareAyah(
+                                                  surahNumber,
+                                                  verseNumber,
+                                                ),
+                                                child: Icon(
+                                                  Icons.share_outlined,
+                                                  size: 18,
+                                                  color: primaryColor,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.all(16.0),
+                                      child: othmanicText,
+                                    ),
+                                  ],
+                                ),
                               ),
-                              boxShadow: [
-                                if (!isDark && !isHighlighted)
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.03),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 4),
-                                  ),
-                              ],
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                            );
+
+                            // After the last ayah of this surah portion, show a
+                            // button that jumps to the next surah (or the next Juz).
+                            if (verseNumber != seg.endAyah) return card;
+
+                            final bool hasNextSegment =
+                                _segmentIndex < _segments.length - 1;
+                            final bool hasNextJuz = _juz < kTotalJuz;
+                            if (!hasNextSegment && !hasNextJuz) return card;
+
+                            final String nextLabel = hasNextSegment
+                                ? 'Next: ${getSurahNameEnglish(_segments[_segmentIndex + 1].surah)}'
+                                : 'Next: Juz ${_juz + 1}';
+
+                            return Column(
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
+                                card,
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    8,
+                                    16,
+                                    32,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: primaryColor.withValues(alpha: 0.05),
-                                    borderRadius: const BorderRadius.vertical(
-                                      top: Radius.circular(15),
+                                  child: OutlinedButton.icon(
+                                    onPressed: () {
+                                      if (hasNextSegment) {
+                                        _selectSegment(_segmentIndex + 1);
+                                      } else {
+                                        _changeJuz(_juz + 1);
+                                      }
+                                    },
+                                    icon: Icon(
+                                      Icons.arrow_forward,
+                                      color: primaryColor,
+                                    ),
+                                    label: Text(
+                                      nextLabel,
+                                      style: TextStyle(
+                                        fontFamily: 'Poppins',
+                                        color: primaryColor,
+                                      ),
                                     ),
                                   ),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                              vertical: 4,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: primaryColor.withValues(
-                                                alpha: 0.1,
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                            ),
-                                            child: Text(
-                                              ' $verseNumber',
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                color: primaryColor,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                          if (isSajdah) const SajdahBadge(),
-                                        ],
-                                      ),
-                                      Row(
-                                        children: [
-                                          InkWell(
-                                            onTap: () => _togglePlay(
-                                              surahNumber,
-                                              verseNumber,
-                                            ),
-                                            child: Icon(
-                                              isCurrentlyPlaying
-                                                  ? Icons.pause_circle_filled
-                                                  : Icons.play_circle_outline,
-                                              size: 26,
-                                              color: isCurrentlyPlaying
-                                                  ? const Color(0xFFD4AF37)
-                                                  : primaryColor,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 16),
-                                          InkWell(
-                                            onTap: () => _copyAyah(
-                                              surahNumber,
-                                              verseNumber,
-                                            ),
-                                            child: Icon(
-                                              Icons.copy,
-                                              size: 18,
-                                              color: primaryColor,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 16),
-                                          InkWell(
-                                            onTap: () => _shareAyah(
-                                              surahNumber,
-                                              verseNumber,
-                                            ),
-                                            child: Icon(
-                                              Icons.share_outlined,
-                                              size: 18,
-                                              color: primaryColor,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.all(16.0),
-                                  child: ValueListenableBuilder<double>(
-                                    valueListenable: readingZoomNotifier,
-                                    builder: (context, scale, _) {
-                                      return MediaQuery(
-                                        data: MediaQuery.of(context).copyWith(
-                                          textScaler: TextScaler.linear(scale),
-                                        ),
-                                        child: othmanicText,
-                                      );
-                                    },
-                                  ),
                                 ),
                               ],
-                            ),
-                          ),
-                        );
-
-                        // After the last ayah of this surah portion, show a
-                        // button that jumps to the next surah (or the next Juz).
-                        if (verseNumber != seg.endAyah) return card;
-
-                        final bool hasNextSegment =
-                            _segmentIndex < _segments.length - 1;
-                        final bool hasNextJuz = _juz < kTotalJuz;
-                        if (!hasNextSegment && !hasNextJuz) return card;
-
-                        final String nextLabel = hasNextSegment
-                            ? 'Next: ${getSurahNameEnglish(_segments[_segmentIndex + 1].surah)}'
-                            : 'Next: Juz ${_juz + 1}';
-
-                        return Column(
-                          children: [
-                            card,
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                16,
-                                8,
-                                16,
-                                32,
-                              ),
-                              child: OutlinedButton.icon(
-                                onPressed: () {
-                                  if (hasNextSegment) {
-                                    _selectSegment(_segmentIndex + 1);
-                                  } else {
-                                    _changeJuz(_juz + 1);
-                                  }
-                                },
-                                icon: Icon(
-                                  Icons.arrow_forward,
-                                  color: primaryColor,
-                                ),
-                                label: Text(
-                                  nextLabel,
-                                  style: TextStyle(
-                                    fontFamily: 'Poppins',
-                                    color: primaryColor,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
+                            );
+                          },
+                    );
+                  },
                 ),
               ),
             ),
