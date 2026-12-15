@@ -3,6 +3,8 @@ import 'package:flutter_html/flutter_html.dart';
 import '../config/app_theme.dart';
 import '../service/api_service.dart';
 import '../service/reading_zoom.dart';
+import '../widgets/asma_ul_husna_guide.dart';
+import '../widgets/asma_an_nabi_guide.dart';
 
 class DalailSectionPage extends StatefulWidget {
   final String title;
@@ -320,12 +322,173 @@ class _DalailSectionPageState extends State<DalailSectionPage> {
     );
   }
 
-  Widget _buildSectionHtml(_LoadedSection section, bool isDark) {
+  /// In the Monday (first Part) page, the written lists of Names inside
+  /// Asma ul-Husna and Asma an-Nabi are replaced by their guided cards.
+  Widget _buildSection(_LoadedSection section, bool isDark) {
+    if (widget.slug == 'app-first-part-monday' &&
+        section.slug == 'app-asma-ul-husna') {
+      final cleaned = _cleanHtml(section.html, isDark, slug: section.slug);
+      final split = _splitAtNames(cleaned);
+      if (split != null) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (split.before.trim().isNotEmpty)
+              _buildSectionHtml(section, isDark, cleanedHtml: split.before),
+            MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.noScaling),
+              child: const AsmaUlHusnaGuide(),
+            ),
+            if (split.after.trim().isNotEmpty)
+              _buildSectionHtml(section, isDark, cleanedHtml: split.after),
+          ],
+        );
+      }
+    }
+
+    if (widget.slug == 'app-first-part-monday' &&
+        section.slug == 'app-asma-an-nabi') {
+      final cleaned = _cleanHtml(section.html, isDark, slug: section.slug);
+      final split = _splitAtProphetNames(cleaned);
+      if (split != null) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (split.before.trim().isNotEmpty)
+              _buildSectionHtml(section, isDark, cleanedHtml: split.before),
+            MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.noScaling),
+              child: AsmaAnNabiGuide(closingLine: split.closingLine),
+            ),
+            if (split.after.trim().isNotEmpty)
+              _buildSectionHtml(section, isDark, cleanedHtml: split.after),
+          ],
+        );
+      }
+    }
+
+    return _buildSectionHtml(section, isDark);
+  }
+
+  /// Splits the section at the "The Names of Allah" heading.
+  ({String before, String after})? _splitAtNames(String html) {
+    final heading = RegExp(
+      r'<(h[1-6]|p|div)\b[^>]*>(?:\s|<[^>]+>)*The Names of Allah(?:\s|<[^>]+>)*</\1>',
+      caseSensitive: false,
+    ).firstMatch(html);
+    if (heading == null) return null;
+
+    final before = html.substring(0, heading.start);
+    var pos = heading.end;
+
+    final paragraph = RegExp(
+      r'\s*<p\b[^>]*>[\s\S]*?</p>',
+      caseSensitive: false,
+    );
+    var consumed = false;
+    while (true) {
+      final m = paragraph.matchAsPrefix(html, pos);
+      if (m == null) break;
+      final chunk = m.group(0)!.toLowerCase();
+      final isNamesList = chunk.contains('\uFDFB') ||
+          chunk.contains('جلاله') ||
+          chunk.contains('jalalah') ||
+          chunk.contains('jalaluh') ||
+          chunk.contains('lang="ar"') ||
+          chunk.contains("lang='ar'") ||
+          chunk.contains('arabic-content');
+      if (!isNamesList) break;
+      pos = m.end;
+      consumed = true;
+    }
+
+    if (!consumed) {
+      final next = RegExp(r'<h[1-6]\b', caseSensitive: false)
+          .firstMatch(html.substring(pos));
+      pos = next == null ? html.length : pos + next.start;
+    }
+
+    return (before: before, after: html.substring(pos));
+  }
+
+  String _decodeHtmlEntities(String input) {
+    return input
+        .replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
+          final code = int.tryParse(m[1]!, radix: 16);
+          return code != null ? String.fromCharCode(code) : m[0]!;
+        })
+        .replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+          final code = int.tryParse(m[1]!);
+          return code != null ? String.fromCharCode(code) : m[0]!;
+        })
+        .replaceAll('&rsquo;', '’')
+        .replaceAll('&lsquo;', '‘')
+        .replaceAll('&rdquo;', '”')
+        .replaceAll('&ldquo;', '“')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('\u00A0', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&apos;', "'");
+  }
+
+  /// Splits Asma an-Nabi right after "ashrafu asmā’ihi" and ends after
+  /// "Salla Llahu ... wa sallam", leaving "Allahumma ya Rabbi bijahi..." below.
+  ({
+    String before,
+    String closingLine,
+    String after,
+  })? _splitAtProphetNames(String html) {
+    final startMatch = RegExp(
+      r'ashrafu(?:[\s\u00A0]|&nbsp;|<[^>]+>)+asm[^\s<]{1,15}ihi',
+      caseSensitive: false,
+    ).firstMatch(html);
+    if (startMatch == null) return null;
+
+    final endMatch = RegExp(
+      r'[sṣ]all[^\s<]{1,6}(?:[\s\u00A0]|&nbsp;|<[^>]+>)+a?ll[^\s<]{1,6}hu[\s\S]{5,140}?wa(?:[\s\u00A0]|&nbsp;|<[^>]+>)+sallam[a]?',
+      caseSensitive: false,
+    ).firstMatch(html.substring(startMatch.end));
+    if (endMatch == null) return null;
+
+    final namesStart = startMatch.end;
+    final closingStart = startMatch.end + endMatch.start;
+    final closingEnd = startMatch.end + endMatch.end;
+
+    final before = '${html.substring(0, namesStart)}</p>';
+    final closingLine = _decodeHtmlEntities(
+      html
+          .substring(closingStart, closingEnd)
+          .replaceAll(RegExp(r'<[^>]*>'), ' '),
+    ).replaceAll(RegExp(r'\s+'), ' ').trim();
+
+    var after = html.substring(closingEnd).trim();
+    after = after.replaceFirst(RegExp(r'^[\s❁❃❀•*]+'), '');
+    if (after.isNotEmpty && !after.startsWith('<')) {
+      after = '<p>$after';
+    }
+
+    return (
+      before: before,
+      closingLine: closingLine,
+      after: after,
+    );
+  }
+
+  Widget _buildSectionHtml(
+    _LoadedSection section,
+    bool isDark, {
+    String? cleanedHtml,
+  }) {
     final hideEnglishParagraphs = section.hasArabicToggle && _showArabic;
     final showArabicBlocks = !section.hasArabicToggle || _showArabic;
 
     return Html(
-      data: _cleanHtml(section.html, isDark, slug: section.slug),
+      data: cleanedHtml ?? _cleanHtml(section.html, isDark, slug: section.slug),
       style: {
         'body': Style(
           fontFamily: 'Nunito',
@@ -480,7 +643,7 @@ class _DalailSectionPageState extends State<DalailSectionPage> {
                               ),
                             ),
                           ),
-                        _buildSectionHtml(sections[i], isDark),
+                        _buildSection(sections[i], isDark),
                       ],
                     ],
                   ),
