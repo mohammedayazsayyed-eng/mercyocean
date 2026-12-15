@@ -667,15 +667,10 @@ class DalailKhairatPage extends StatelessWidget {
 
     final items = [
       {'title': 'How to Read', 'slug': 'method-to-read-dalail-al-khayrat'},
-
       {
-        'title': 'Opening dua',
-        'slug': 'app-openning-dua-for-dalail-al-khayrat',
+        'title': 'Monday (first Part)',
+        'slug': 'app-first-part-monday',
       },
-
-      {'title': 'Asma ul-Husna', 'slug': 'app-asma-ul-husna'},
-      {'title': 'Asma an-Nabi', 'slug': 'app-asma-an-nabi'},
-      {'title': 'Monday (first Part)', 'slug': 'app-first-part-monday'},
       {
         'title': 'Monday (Last Part)',
         'slug': 'app-monday-last-part-dalail-al-khayrat',
@@ -684,10 +679,8 @@ class DalailKhairatPage extends StatelessWidget {
       {'title': 'Wednesday', 'slug': 'app-wednesday-dalail-al-khayrat'},
       {'title': 'Thursday', 'slug': 'app-thursday-dalail-al-khayrat'},
       {'title': 'Friday', 'slug': 'app-friday-dalail-al-khayrat'},
-
       {'title': 'Saturday', 'slug': 'app-saturday-dalail-al-khayrat'},
       {'title': 'Sunday', 'slug': 'app-sunday-dalail-al-khayrat'},
-      {'title': 'Completion Dua', 'slug': 'app-dua-of-completion'},
     ];
 
     return Scaffold(

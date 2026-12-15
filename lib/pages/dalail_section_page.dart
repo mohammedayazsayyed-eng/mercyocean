@@ -14,19 +14,51 @@ class DalailSectionPage extends StatefulWidget {
   State<DalailSectionPage> createState() => _DalailSectionPageState();
 }
 
-// These sections have no Arabic content, so the EN/AR toggle is hidden for them.
+// These sections have no separate EN/AR markup, so their content stays visible in both modes.
 const Set<String> _slugsWithoutArabic = {
   'method-to-read-dalail-al-khayrat',
   'app-asma-ul-husna',
   'app-asma-an-nabi',
 };
 
+const Map<String, List<({String heading, String slug})>> _bundledSlugs = {
+  'app-first-part-monday': [
+    (heading: 'Opening Dua', slug: 'app-openning-dua-for-dalail-al-khayrat'),
+    (heading: 'Asma ul-Husna', slug: 'app-asma-ul-husna'),
+    (heading: 'Asma an-Nabi', slug: 'app-asma-an-nabi'),
+    (heading: 'Monday (first Part)', slug: 'app-first-part-monday'),
+  ],
+  'app-monday-last-part-dalail-al-khayrat': [
+    (
+      heading: 'Monday (Last Part)',
+      slug: 'app-monday-last-part-dalail-al-khayrat',
+    ),
+    (heading: 'Completion Dua', slug: 'app-dua-of-completion'),
+  ],
+};
+
+class _LoadedSection {
+  final String slug;
+  final String? heading;
+  final String html;
+  final bool hasArabicToggle;
+
+  const _LoadedSection({
+    required this.slug,
+    required this.heading,
+    required this.html,
+    required this.hasArabicToggle,
+  });
+}
+
 class _DalailSectionPageState extends State<DalailSectionPage> {
   final ApiService _apiService = ApiService();
-  late Future<String?> _contentFuture;
+  late Future<List<_LoadedSection>?> _contentFuture;
   bool _showArabic = false;
 
-  bool get _hasArabicToggle => !_slugsWithoutArabic.contains(widget.slug);
+  bool get _hasArabicToggle =>
+      _bundledSlugs.containsKey(widget.slug) ||
+      !_slugsWithoutArabic.contains(widget.slug);
 
   @override
   void initState() {
@@ -34,10 +66,78 @@ class _DalailSectionPageState extends State<DalailSectionPage> {
     _contentFuture = _fetchContent();
   }
 
-  Future<String?> _fetchContent() async {
-    final pages = await _apiService.getPages(widget.slug);
+  Future<String?> _fetchSingleSlug(String slug) async {
+    final pages = await _apiService.getPages(slug);
     if (pages == null || pages.isEmpty) return null;
     return pages[0].content;
+  }
+
+  Future<List<_LoadedSection>?> _fetchContent() async {
+    final bundle = _bundledSlugs[widget.slug];
+    if (bundle == null) {
+      final html = await _fetchSingleSlug(widget.slug);
+      if (html == null || html.trim().isEmpty) return null;
+      return [
+        _LoadedSection(
+          slug: widget.slug,
+          heading: null,
+          html: html,
+          hasArabicToggle: !_slugsWithoutArabic.contains(widget.slug),
+        ),
+      ];
+    }
+
+    final sections = <_LoadedSection>[];
+    for (final part in bundle) {
+      final partHtml = await _fetchSingleSlug(part.slug);
+      if (partHtml != null && partHtml.trim().isNotEmpty) {
+        sections.add(
+          _LoadedSection(
+            slug: part.slug,
+            heading: part.heading,
+            html: partHtml,
+            hasArabicToggle: !_slugsWithoutArabic.contains(part.slug),
+          ),
+        );
+      }
+    }
+
+    return sections.isEmpty ? null : sections;
+  }
+
+  String _cleanHtml(String rawHtml, bool isDark, {String? slug}) {
+    var html = rawHtml
+        .replaceAll(
+          // Matches the whole <style> ... </style> block and deletes it
+          RegExp(r'<style\b[^>]*>[\s\S]*?</style>', caseSensitive: false),
+          '',
+        )
+        .replaceAllMapped(
+          // Matches <strong> whose text begins with a digit, e.g. "1. Step"
+          RegExp(
+            r'<strong\b([^>]*)>(\s*\d[^<]*)</strong>',
+            caseSensitive: false,
+          ),
+          // Injects a green inline color so numbered steps stand out
+          (m) =>
+              '<strong${m[1]} style="color: ${isDark ? '#4ADE80' : '#0E7C3A'};">${m[2]}</strong>',
+        );
+
+    // Ensure Asma ul-Husna uses ﷻ (\uFDFB) and Asma an-Nabi uses ﷺ (\uFDFA)
+    if (slug == 'app-asma-ul-husna') {
+      html = html.replaceAll('\uFDFA', '\uFDFB');
+    } else if (slug == 'app-asma-an-nabi') {
+      html = html.replaceAll('\uFDFB', '\uFDFA');
+    }
+
+    // Render both ﷻ and ﷺ in Neirizi so they display cleanly on iOS/Android
+    html = html.replaceAllMapped(
+      RegExp(r'([\uFDFA\uFDFB])'),
+      (m) =>
+          '<span style="font-family: \'Neirizi\'; font-size: 20px;">${m[1]}</span>',
+    );
+
+    return html;
   }
 
   @override
@@ -220,8 +320,87 @@ class _DalailSectionPageState extends State<DalailSectionPage> {
     );
   }
 
+  Widget _buildSectionHtml(_LoadedSection section, bool isDark) {
+    final hideEnglishParagraphs = section.hasArabicToggle && _showArabic;
+    final showArabicBlocks = !section.hasArabicToggle || _showArabic;
+
+    return Html(
+      data: _cleanHtml(section.html, isDark, slug: section.slug),
+      style: {
+        'body': Style(
+          fontFamily: 'Nunito',
+          fontSize: FontSize(18),
+          color: isDark ? AppColors.darkText : AppColors.lightText,
+          lineHeight: LineHeight(1.7),
+          margin: Margins.zero,
+          padding: HtmlPaddings.zero,
+          textAlign: TextAlign.justify,
+        ),
+        'p': Style(
+          color: isDark ? AppColors.darkText : AppColors.lightText,
+          fontSize: FontSize(18),
+          margin: Margins.only(bottom: 12),
+          display: hideEnglishParagraphs ? Display.none : Display.block,
+          direction: TextDirection.ltr,
+          textAlign: TextAlign.justify,
+        ),
+        '*[lang="ar"]': Style(
+          fontFamily: 'Neirizi',
+          fontSize: FontSize(20),
+          lineHeight: LineHeight(2.0),
+          textAlign: TextAlign.justify,
+          direction: TextDirection.rtl,
+          margin: Margins.zero,
+          display: showArabicBlocks ? Display.block : Display.none,
+        ),
+        'div': Style(
+          color: isDark ? AppColors.darkText : AppColors.lightText,
+        ),
+        'p.arabic-content': Style(
+          fontFamily: 'Neirizi',
+          fontSize: FontSize(22),
+          fontWeight: const FontWeight(500),
+          lineHeight: LineHeight(2.0),
+          direction: TextDirection.rtl,
+          display: showArabicBlocks ? Display.block : Display.none,
+          textAlign: TextAlign.justify,
+          margin: Margins.zero,
+          color: isDark ? AppColors.darkText : AppColors.lightText,
+        ),
+        'h1': Style(
+          fontFamily: 'Poppins',
+          color: AppColors.gold,
+          fontSize: FontSize(20),
+          fontWeight: FontWeight.w700,
+        ),
+        'h2': Style(
+          fontFamily: 'Poppins',
+          color: AppColors.gold,
+          fontSize: FontSize(22),
+          fontWeight: FontWeight.w700,
+        ),
+        'h3': Style(
+          fontFamily: 'Poppins',
+          color: AppColors.gold,
+          fontSize: FontSize(20),
+          fontWeight: FontWeight.w700,
+        ),
+        'h4': Style(
+          fontFamily: 'Poppins',
+          color: AppColors.gold,
+          fontSize: FontSize(18),
+          fontWeight: FontWeight.w700,
+        ),
+        'img': Style(
+          width: Width(100, Unit.percent),
+          display: Display.block,
+        ),
+      },
+    );
+  }
+
   Widget _buildBody(bool isDark) {
-    return FutureBuilder<String?>(
+    return FutureBuilder<List<_LoadedSection>?>(
       future: _contentFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -264,22 +443,7 @@ class _DalailSectionPageState extends State<DalailSectionPage> {
           );
         }
 
-        final cleanedHtml = snapshot.data!
-            .replaceAll(
-              // Matches the whole <style> ... </style> block and deletes it
-              RegExp(r'<style\b[^>]*>[\s\S]*?</style>', caseSensitive: false),
-              '',
-            )
-            .replaceAllMapped(
-              // Matches <strong> whose text begins with a digit, e.g. "1. Step"
-              RegExp(
-                r'<strong\b([^>]*)>(\s*\d[^<]*)</strong>',
-                caseSensitive: false,
-              ),
-              // Injects a green inline color so numbered steps stand out
-              (m) =>
-                  '<strong${m[1]} style="color: ${isDark ? '#4ADE80' : '#0E7C3A'};">${m[2]}</strong>',
-            );
+        final sections = snapshot.data!;
 
         return ValueListenableBuilder<double>(
           valueListenable: readingZoomNotifier,
@@ -291,79 +455,34 @@ class _DalailSectionPageState extends State<DalailSectionPage> {
                   data: MediaQuery.of(context).copyWith(
                     textScaler: TextScaler.linear(scale),
                   ),
-                  child: Html(
-                    data: cleanedHtml,
-                    style: {
-                      'body': Style(
-                        fontFamily: 'Nunito',
-                        fontSize: FontSize(18),
-                        color: isDark ? AppColors.darkText : AppColors.lightText,
-                        lineHeight: LineHeight(1.7),
-                        margin: Margins.zero,
-                        padding: HtmlPaddings.zero,
-                        textAlign: TextAlign.justify,
-                      ),
-                      'p': Style(
-                        color: isDark ? AppColors.darkText : AppColors.lightText,
-                        fontSize: FontSize(18),
-                        margin: Margins.only(bottom: 12),
-                        display: _showArabic ? Display.none : Display.block,
-                        direction: TextDirection.ltr,
-                        textAlign: TextAlign.justify,
-                      ),
-                      '*[lang="ar"]': Style(
-                        fontFamily: 'Neirizi',
-                        fontSize: FontSize(20),
-                        lineHeight: LineHeight(2.0),
-                        textAlign: TextAlign.justify,
-                        direction: TextDirection.rtl,
-                        margin: Margins.zero,
-                        // Hide Arabic paragraphs when English is active
-                        display: _showArabic ? Display.block : Display.none,
-                      ),
-                      'div': Style(
-                        color: isDark ? AppColors.darkText : AppColors.lightText,
-                      ),
-                      'p.arabic-content': Style(
-                        fontFamily: 'Neirizi',
-                        fontSize: FontSize(22),
-                        fontWeight: const FontWeight(500),
-                        lineHeight: LineHeight(2.0),
-                        direction: TextDirection.rtl,
-                        display: _showArabic ? Display.block : Display.none,
-                        textAlign: TextAlign.justify,
-                        margin: Margins.zero,
-                        color: isDark ? AppColors.darkText : AppColors.lightText,
-                      ),
-                      'h1': Style(
-                        fontFamily: 'Poppins',
-                        color: AppColors.gold,
-                        fontSize: FontSize(20),
-                        fontWeight: FontWeight.w700,
-                      ),
-                      'h2': Style(
-                        fontFamily: 'Poppins',
-                        color: AppColors.gold,
-                        fontSize: FontSize(22),
-                        fontWeight: FontWeight.w700,
-                      ),
-                      'h3': Style(
-                        fontFamily: 'Poppins',
-                        color: AppColors.gold,
-                        fontSize: FontSize(20),
-                        fontWeight: FontWeight.w700,
-                      ),
-                      'h4': Style(
-                        fontFamily: 'Poppins',
-                        color: AppColors.gold,
-                        fontSize: FontSize(18),
-                        fontWeight: FontWeight.w700,
-                      ),
-                      'img': Style(
-                        width: Width(100, Unit.percent),
-                        display: Display.block,
-                      ),
-                    },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (int i = 0; i < sections.length; i++) ...[
+                        if (i > 0)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            child: Divider(
+                              color: AppColors.gold.withValues(alpha: 0.35),
+                              thickness: 1,
+                            ),
+                          ),
+                        if (sections[i].heading != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Text(
+                              sections[i].heading!,
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                color: AppColors.gold,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        _buildSectionHtml(sections[i], isDark),
+                      ],
+                    ],
                   ),
                 ),
               ),
