@@ -14,6 +14,7 @@ import '../service/quran_audio_service.dart';
 import '../service/qari_clip_cache.dart';
 import '../service/surah_names.dart';
 import '../widgets/sajdah_glow_wrapper.dart';
+import 'juz_list_screen.dart';
 
 class SurahListReaderScreen extends StatefulWidget {
   final int initialSurah;
@@ -29,7 +30,8 @@ class SurahListReaderScreen extends StatefulWidget {
   State<SurahListReaderScreen> createState() => _SurahListReaderScreenState();
 }
 
-class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
+class _SurahListReaderScreenState extends State<SurahListReaderScreen>
+    with WidgetsBindingObserver {
   late int _selectedSurah;
   final ValueNotifier<List<HighlightVerse>> _highlightsNotifier = ValueNotifier(
     [],
@@ -42,6 +44,16 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
   bool _isPlaying = false;
   int _currentPlayingAyah = 0;
   int _playSessionId = 0;
+
+  // --- Downloaded Surah: played as one playlist (works with the screen locked) ---
+  bool _playlistMode = false;
+  int _playlistStartAyah = 1;
+  StreamSubscription<int?>? _playlistIndexSub;
+
+  // --- Downloaded Surah joined into ONE file (as smooth as a Juz) ---
+  // _mergedStarts[i] = where ayah i+1 begins in the file, in milliseconds.
+  List<int>? _mergedStarts;
+  StreamSubscription<Duration>? _positionSub;
 
   // --- Qari Abdur Rahman Naqshbandi (one MP3 per juz, played by position) ---
   final QuranAudioService _qari = QuranAudioService();
@@ -60,6 +72,7 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     audioSpeedNotifier.addListener(_applySpeed);
     _selectedSurah = widget.initialSurah;
 
@@ -72,6 +85,34 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
     _playerStateSubscription = _audioPlayer.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.completed) {
         _onAyahAudioCompleted();
+      }
+    });
+
+    // The player moves from ayah to ayah by itself in playlist mode; follow it.
+    _playlistIndexSub = _audioPlayer.currentIndexStream.listen((i) {
+      if (!_playlistMode || _mergedStarts != null) return;
+      if (i == null || !mounted || !_isPlaying) return;
+      final ayah = _playlistStartAyah + i;
+      if (ayah == _currentPlayingAyah) return;
+      _currentPlayingAyah = ayah;
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) {
+        _highlightAndScrollToAyah(ayah);
+        setState(() {});
+      }
+    });
+
+    // In one-file mode, follow the playing position to highlight the ayah.
+    _positionSub = _audioPlayer.positionStream.listen((pos) {
+      final starts = _mergedStarts;
+      if (starts == null || !mounted || !_isPlaying) return;
+      final ayah = _ayahAtPosition(starts, pos);
+      if (ayah == _currentPlayingAyah) return;
+      _currentPlayingAyah = ayah;
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) {
+        _highlightAndScrollToAyah(ayah);
+        setState(() {});
       }
     });
 
@@ -184,43 +225,54 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
       return;
     }
 
-    // Start downloading
-    _downloadCancelToken = CancelToken();
-    setState(() {
-      _isDownloadingSurah = true;
-      _downloadProgress = 0.0;
-    });
+    // Surahs are no longer downloaded one by one: the Juz recording gives
+    // smooth, gap-free listening, so point the user to the right Juz.
+    await _showJuzDownloadHint(surah);
+  }
 
-    try {
-      await OfflineQuranAudioService.downloadSurah(
-        surah: surah,
-        cancelToken: _downloadCancelToken,
-        onProgress: (p) {
-          if (mounted) setState(() => _downloadProgress = p);
-        },
+  // Tells the user which Juz to download for offline listening of this Surah.
+  Future<void> _showJuzDownloadHint(int surah) async {
+    final needed = <int>[];
+    for (final j in _juzNumbersForSurah(surah).toList()..sort()) {
+      if (!await QuranAudioService.isJuzDownloaded(j)) needed.add(j);
+    }
+    if (!mounted) return;
+
+    final juzLabel = needed.isEmpty
+        ? 'its Juz'
+        : needed.length == 1
+        ? 'Juz ${needed.first}'
+        : needed.map((j) => 'Juz $j').join(' and ');
+    final plural = needed.length > 1;
+
+    final openJuzList = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Download for Offline'),
+        content: Text(
+          'Surah ${surahRoman(surah)} is part of $juzLabel.\n\n'
+          'To listen to it offline with smooth, continuous recitation, '
+          'download ${plural ? 'these Juz' : 'this Juz'} from:\n\n'
+          'Quran \u2192 Juz wise \u2192 Juz list \u2192 $juzLabel',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Not now'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Open Juz list'),
+          ),
+        ],
+      ),
+    );
+
+    if (openJuzList == true && mounted) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const JuzListScreen()),
       );
-      if (mounted && !(_downloadCancelToken?.isCancelled ?? false)) {
-        setState(() {
-          _isDownloadingSurah = false;
-          _isSurahDownloaded = true;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Surah ${surahRoman(surah)} is now available offline',
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted && !(_downloadCancelToken?.isCancelled ?? false)) {
-        setState(() => _isDownloadingSurah = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Download failed. Check your connection.'),
-          ),
-        );
-      }
     }
   }
 
@@ -325,6 +377,8 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
     try {
       _qariLive = false;
       _handoverTo = null;
+      _playlistMode = false;
+      _mergedStarts = null;
       _qari.cancelPrepared();
       await _qari.player.pause();
       if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
@@ -346,6 +400,16 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
         await _qari.playAyah(_selectedSurah, _currentPlayingAyah);
         if (!mounted || sessionId != _playSessionId || !_isPlaying) return;
         _qariLive = true;
+        return;
+      }
+
+      // A fully downloaded Surah plays as ONE joined file (smooth, no gaps,
+      // keeps playing with the screen locked). If it cannot be joined, it plays
+      // as a native playlist of ayahs instead.
+      if (_isSurahDownloaded && await _startMergedPlayback(sessionId)) {
+        return;
+      }
+      if (_isSurahDownloaded && await _startOfflinePlaylist(sessionId)) {
         return;
       }
 
@@ -376,6 +440,11 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
   Future<void> _onAyahAudioCompleted() async {
     if (!mounted || !_isPlaying) return;
     if (_qariLive) return; // the juz recording is in control now
+    if (_playlistMode || _mergedStarts != null) {
+      // the whole downloaded Surah has finished
+      await _stopPlay();
+      return;
+    }
     final sessionId = _playSessionId;
 
     if (!_isSurahDownloaded) {
@@ -460,9 +529,111 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
     });
   }
 
+  // Which ayah is playing at this position of the joined file.
+  int _ayahAtPosition(List<int> starts, Duration pos) {
+    final ms = pos.inMilliseconds + 100; // small lead so the highlight is on time
+    int lo = 0;
+    int hi = starts.length - 2; // last ayah index
+    if (hi < 0) return 1;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= ms) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo + 1;
+  }
+
+  // Plays the downloaded Surah as ONE file, starting at the tapped ayah.
+  // Returns false if the joined file is not available, so the caller can use
+  // the ayah playlist instead.
+  Future<bool> _startMergedPlayback(int sessionId) async {
+    final surah = _selectedSurah;
+    final first = _currentPlayingAyah;
+
+    MergedSurah? merged;
+    try {
+      merged = await OfflineQuranAudioService.ensureMerged(surah);
+    } catch (_) {
+      merged = null;
+    }
+    if (!mounted || sessionId != _playSessionId || !_isPlaying) return true;
+    if (merged == null || first < 1 || first >= merged.starts.length) {
+      return false;
+    }
+
+    try {
+      await _audioPlayer.setFilePath(
+        merged.path,
+        initialPosition: Duration(milliseconds: merged.starts[first - 1]),
+      );
+    } catch (_) {
+      return false;
+    }
+    if (!mounted || sessionId != _playSessionId || !_isPlaying) return true;
+
+    _mergedStarts = merged.starts;
+    await _audioPlayer.setSpeed(audioSpeedNotifier.value);
+    if (!mounted || sessionId != _playSessionId || !_isPlaying) return true;
+
+    await _audioPlayer.play();
+    return true;
+  }
+
+  // A downloaded Surah is handed to the player as ONE playlist, so the phone's
+  // audio system moves from ayah to ayah by itself. That keeps it playing with
+  // the screen locked (a clip loaded one by one from Dart code gets cut off
+  // there). Returns false if any ayah file is missing, so the caller can use
+  // the old one-by-one way.
+  Future<bool> _startOfflinePlaylist(int sessionId) async {
+    final surah = _selectedSurah;
+    final first = _currentPlayingAyah;
+    final total = getVerseCount(surah);
+    final sources = <AudioSource>[];
+    for (int a = first; a <= total; a++) {
+      final path = await OfflineQuranAudioService.localAyahPath(surah, a);
+      if (path == null) return false;
+      sources.add(AudioSource.file(path));
+    }
+    if (sources.isEmpty) return false;
+    if (!mounted || sessionId != _playSessionId || !_isPlaying) return true;
+
+    _playlistStartAyah = first;
+    await _audioPlayer.setAudioSources(sources, initialIndex: 0);
+    if (!mounted || sessionId != _playSessionId || !_isPlaying) return true;
+
+    _playlistMode = true;
+    await _audioPlayer.setSpeed(audioSpeedNotifier.value);
+    if (!mounted || sessionId != _playSessionId || !_isPlaying) return true;
+
+    await _audioPlayer.play();
+    return true;
+  }
+
+  // Back from the lock screen: show the ayah that is being recited now.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        (_playlistMode || _mergedStarts != null) &&
+        _isPlaying &&
+        _currentPlayingAyah > 0) {
+      final starts = _mergedStarts;
+      if (starts != null) {
+        _currentPlayingAyah = _ayahAtPosition(starts, _audioPlayer.position);
+      }
+      _highlightAndScrollToAyah(_currentPlayingAyah);
+      setState(() {});
+    }
+  }
+
   Future<void> _stopPlay() async {
     final sessionId = ++_playSessionId;
     _isPlaying = false; // first, so no player event can start another ayah
+    _playlistMode = false;
+    _mergedStarts = null;
     _qariLive = false;
     _handoverTo = null;
     _qari.cancelPrepared();
@@ -501,6 +672,9 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _playlistIndexSub?.cancel();
+    _positionSub?.cancel();
     _playSessionId++;
     _downloadCancelToken?.cancel();
     _highlightsNotifier.dispose();
@@ -598,7 +772,7 @@ class _SurahListReaderScreenState extends State<SurahListReaderScreen> {
                 ? 'Available offline via downloaded Juz'
                 : _isSurahDownloaded
                 ? 'Downloaded offline (tap to delete)'
-                : 'Download Surah for offline listening',
+                : 'How to download this Surah for offline listening',
             onPressed: _handleDownloadTap,
             icon: _isDownloadingSurah
                 ? SizedBox(

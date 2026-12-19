@@ -186,6 +186,10 @@ class _MonthlyAwradPageState extends State<MonthlyAwradPage> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 12),
+
+                      // ── Hint: months can be tapped ────
+                      _buildTapHintBanner(isDark),
                       const SizedBox(height: 16),
 
                       // ── Months Grid ───────────────────
@@ -369,6 +373,38 @@ class _MonthlyAwradPageState extends State<MonthlyAwradPage> {
     );
   }
 
+  // ── Hint banner ──────────────────────────────────────────────
+  Widget _buildTapHintBanner(bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.gold.withValues(alpha: isDark ? 0.18 : 0.14),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.touch_app_rounded, color: AppColors.gold, size: 20),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              'Tap a month to read its wazifas',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: isDark ? AppColors.darkText : AppColors.lightText,
+                fontSize: 13,
+                fontFamily: 'Nunito',
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ── Month Card ───────────────────────────────────────────────
   Widget _buildMonthCard(IslamicMonth month, bool isCurrent, bool isDark) {
     final gradientColors = _getMonthGradient(month.monthNumber, isDark);
@@ -468,6 +504,36 @@ class _MonthlyAwradPageState extends State<MonthlyAwradPage> {
                   fontFamily: 'Nunito',
                 ),
               ),
+              // "Tap" hint for months that have wazifas
+              if (month.slug != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Tap for wazifas',
+                        style: TextStyle(
+                          color: iconColor,
+                          fontSize: 11,
+                          fontFamily: 'Nunito',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(Icons.arrow_forward_rounded, size: 13, color: iconColor),
+                    ],
+                  ),
+                ),
+              ],
               // Coming soon indicator for months without content
               if (month.slug == null) ...[
                 const SizedBox(height: 6),
