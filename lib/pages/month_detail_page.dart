@@ -10,6 +10,7 @@ import '../config/app_theme.dart';
 import '../service/api_service.dart';
 import '../utils/html_text_utils.dart';
 import '../widgets/dua_audio_bar.dart';
+import 'grand_dua_page.dart';
 
 class MonthDetailPage extends StatefulWidget {
   final String title;
@@ -349,6 +350,82 @@ class _MonthDetailPageState extends State<MonthDetailPage> {
     );
   }
 
+  // Gold button under the Sha'ban Dua: opens The Grand Transmitted Dua.
+  Widget _buildGrandDuaButton(bool isDark) {
+    return GestureDetector(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const GrandDuaPage()),
+      ),
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: AppColors.gold.withValues(alpha: 0.7),
+            width: 1.4,
+          ),
+          boxShadow: isDark
+              ? AppShadows.cardShadowDark
+              : AppShadows.cardShadowLight,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                gradient: AppGradients.goldShimmer,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.menu_book_rounded,
+                color: Colors.white,
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Read The Grand Transmitted Dua',
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? AppColors.darkText : AppColors.lightText,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  const Text(
+                    'Tap to open • English, Transliteration, Türkçe, Русский',
+                    style: TextStyle(
+                      fontFamily: 'Nunito',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.gold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Icon(
+              Icons.arrow_forward_ios_rounded,
+              size: 16,
+              color: AppColors.gold,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _playerStateSub?.cancel();
@@ -497,6 +574,7 @@ class _MonthDetailPageState extends State<MonthDetailPage> {
                 if (split.before.trim().isNotEmpty)
                   _buildHtmlBlock(split.before, isDark),
                 _buildTappableDuaCard(split.dua, isDark),
+                _buildGrandDuaButton(isDark),
                 if (split.after.trim().isNotEmpty)
                   _buildHtmlBlock(split.after, isDark),
               ],
@@ -506,7 +584,13 @@ class _MonthDetailPageState extends State<MonthDetailPage> {
 
         return SingleChildScrollView(
           padding: const EdgeInsets.all(16),
-          child: _buildHtmlBlock(rawHtml, isDark),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_isShaban) _buildGrandDuaButton(isDark),
+              _buildHtmlBlock(rawHtml, isDark),
+            ],
+          ),
         );
       },
     );

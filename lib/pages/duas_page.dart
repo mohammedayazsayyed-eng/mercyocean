@@ -3,6 +3,8 @@ import '../service/api_service.dart';
 import '../models/dua_model.dart';
 import '../config/app_theme.dart';
 import 'mawlana_shaykh_nazim_dua_page.dart';
+import 'grand_dua_page.dart';
+import 'rabbana_duas_page.dart';
 
 class DuasPage extends StatefulWidget {
   const DuasPage({super.key});
@@ -200,23 +202,62 @@ class _DuasPageState extends State<DuasPage> {
           );
         }
 
+        // All "Rabbana ..." duas are gathered into ONE card that opens them
+        // together on a single page. The card sits where the first one was.
+        final entries = _groupRabbanaDuas(duas);
+
         return ListView.builder(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          itemCount: duas.length + 1,
+          itemCount: entries.length + 2,
           itemBuilder: (context, index) {
             if (index == 0) {
               return _buildFeaturedMawlanaDuaCard(context, isDark);
             }
-            return _buildDuaCard(context, isDark, duas[index - 1], index - 1);
+            if (index == 1) {
+              return _buildFeaturedGrandDuaCard(context, isDark);
+            }
+            final entry = entries[index - 2];
+            if (entry is List<Dua>) {
+              return _buildRabbanaGroupCard(context, isDark, entry, index - 2);
+            }
+            return _buildDuaCard(context, isDark, entry as Dua, index - 2);
           },
         );
       },
     );
   }
 
+  bool _isRabbana(Dua d) =>
+      (d.title ?? '').trim().toLowerCase().startsWith('rabbana');
+
+  // Returns the list to show: normal Dua items, with all the Rabbana duas
+  // replaced by one List<Dua> entry (only when there are at least 2).
+  List<Object> _groupRabbanaDuas(List<Dua> duas) {
+    final rabbana = duas.where(_isRabbana).toList();
+    if (rabbana.length < 2) return List<Object>.from(duas);
+    final out = <Object>[];
+    bool placed = false;
+    for (final d in duas) {
+      if (_isRabbana(d)) {
+        if (!placed) {
+          out.add(rabbana);
+          placed = true;
+        }
+      } else {
+        out.add(d);
+      }
+    }
+    return out;
+  }
+
   // Featured Mawlana Shaykh Nazim Dua Card
   Widget _buildFeaturedMawlanaDuaCard(BuildContext context, bool isDark) {
-    return GestureDetector(
+    return _buildFeaturedCard(
+      context,
+      isDark,
+      title: 'Dua by Grandshaykh, Shaykh Nazim QSA',
+      subtitle: 'Grand Supplication • Listen & Read',
+      icon: Icons.play_arrow_rounded,
       onTap: () {
         Navigator.push(
           context,
@@ -225,6 +266,132 @@ class _DuasPageState extends State<DuasPage> {
           ),
         );
       },
+    );
+  }
+
+  // Featured Grand Transmitted Dua Card
+  Widget _buildFeaturedGrandDuaCard(BuildContext context, bool isDark) {
+    return _buildFeaturedCard(
+      context,
+      isDark,
+      title: 'The Grand Transmitted Dua',
+      subtitle: 'Shaykh Abdullah ad-Daghestani QSA • Read in 4 languages',
+      icon: Icons.menu_book_rounded,
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const GrandDuaPage()),
+        );
+      },
+    );
+  }
+
+  // Card for all Rabbana duas together
+  Widget _buildRabbanaGroupCard(
+    BuildContext context,
+    bool isDark,
+    List<Dua> group,
+    int index,
+  ) {
+    final gradientIndex = index % AppColors.lightCardGradients.length;
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => RabbanaDuasPage(duas: group)),
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+          borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+          boxShadow: isDark
+              ? AppShadows.cardShadowDark
+              : AppShadows.cardShadowLight,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: isDark
+                        ? AppColors.darkCardGradients[gradientIndex]
+                        : AppColors.lightCardGradients[gradientIndex],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Icon(
+                    Icons.auto_stories_rounded,
+                    size: 22,
+                    color: isDark
+                        ? AppColors.darkCardIconColors[gradientIndex]
+                        : AppColors.lightCardIconColors[gradientIndex],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Rabbana Duas',
+                      style: TextStyle(
+                        fontFamily: 'Nunito',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: isDark
+                            ? AppColors.darkText
+                            : AppColors.lightText,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${group.length} duas • all on one page',
+                      style: TextStyle(
+                        fontFamily: 'Nunito',
+                        fontSize: 12,
+                        color: isDark
+                            ? AppColors.darkSubText
+                            : AppColors.lightSubText,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 16,
+                color: isDark ? AppColors.darkSubText : AppColors.lightSubText,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Gold-bordered featured card (used for the two big duas at the top)
+  Widget _buildFeaturedCard(
+    BuildContext context,
+    bool isDark, {
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 14),
         decoration: BoxDecoration(
@@ -249,12 +416,8 @@ class _DuasPageState extends State<DuasPage> {
                   gradient: AppGradients.goldShimmer,
                   shape: BoxShape.circle,
                 ),
-                child: const Center(
-                  child: Icon(
-                    Icons.play_arrow_rounded,
-                    color: Colors.white,
-                    size: 26,
-                  ),
+                child: Center(
+                  child: Icon(icon, color: Colors.white, size: 26),
                 ),
               ),
               const SizedBox(width: 14),
@@ -263,7 +426,7 @@ class _DuasPageState extends State<DuasPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Dua by Grandshaykh, Shaykh Nazim QSA',
+                      title,
                       style: TextStyle(
                         fontFamily: 'Poppins',
                         fontSize: 15,
@@ -275,7 +438,7 @@ class _DuasPageState extends State<DuasPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Grand Supplication • Listen & Read',
+                      subtitle,
                       style: TextStyle(
                         fontFamily: 'Nunito',
                         fontSize: 12,

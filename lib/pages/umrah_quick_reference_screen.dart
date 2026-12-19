@@ -822,7 +822,7 @@ class _UmrahQuickReferenceScreenState extends State<UmrahQuickReferenceScreen> {
         ),
         const SizedBox(height: 10),
         Text(
-          'In every part, you may also make du\'a in your own language. Sincere du\'a is what counts most.',
+          'In every part, you may also recite whatever you wish: salawat, tahleel, istighfar, tasbih, Quran, or du\'a in your own language. Sincere dhikr and du\'a are what count most.',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: _c.textMuted,
@@ -1379,6 +1379,12 @@ class _UmrahQuickReferenceScreenState extends State<UmrahQuickReferenceScreen> {
             ),
           ],
         ),
+        _noteBox([
+          const _S('You are free to recite more.', b: true),
+          const _S(
+            ' The words above are suggestions. During tawaf you may also read salawat, tahleel (Lā ilāha illallāh), istighfar, tasbih, Quran, or make du\'a in any language and in your own words.',
+          ),
+        ]),
       ],
     );
   }
