@@ -44,3 +44,9 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 MercyOcean.ipa
+
+*Salawat*
+*.bak
+
+Khatmu*
+laylatul_baraah*.mp4

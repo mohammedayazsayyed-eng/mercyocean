@@ -28,6 +28,11 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  adhan_dart: 2.0.2
+  geocoding: 4.0.0
+  timezone: 0.10.1
+  flutter_local_notifications: 18.0.1
+  flutter_file_dialog: ^3.3.8
   flutter:
     sdk: flutter
 
@@ -50,6 +55,7 @@ dependencies:
   share_plus: ^13.2.0
   html: ^0.15.6
   url_launcher: ^6.3.2
+  lat_lng_to_timezone: 0.2.0
 
 dev_dependencies:
   flutter_test:
@@ -148,3 +154,4 @@ flutter:
     - assets/images/logos/AppLogo-6.jpeg
     - assets/data/qari_timings.json
     - assets/audio/
+    - assets/taweez/

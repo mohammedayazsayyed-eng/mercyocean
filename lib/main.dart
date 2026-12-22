@@ -1,3 +1,4 @@
+import 'pages/prayer_times_page.dart' show MercyAdhanHost;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mercyocean/pages/Contact.dart';
@@ -115,6 +116,7 @@ class _MyAppState extends State<MyApp> {
           darkTheme: AppTheme.dark,
           themeMode: currentMode,
           debugShowCheckedModeBanner: false,
+          builder: (context, child) => MercyAdhanHost(child: child!),
           home: _fontsLoaded ? const RootScreen() : const SplashScreen(),
         );
       },

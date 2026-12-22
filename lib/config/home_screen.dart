@@ -1,3 +1,4 @@
+import '../pages/prayer_times_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:mercyocean/pages/golden_chain_page.dart';
@@ -14,6 +15,7 @@ import 'package:mercyocean/pages/nasheeds_page.dart';
 import 'package:mercyocean/pages/duas_page.dart';
 import 'package:mercyocean/pages/umrah_quick_reference_screen.dart';
 import 'app_theme.dart';
+import '../pages/taweez_page.dart';
 import 'package:mercyocean/config/app_state.dart';
 
 // ── Menu item model ──────────────────────────────────────────
@@ -38,7 +40,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // All 12 menu items matching the 3x4 grid design
+  // Five rows of three menu tiles.
   final List<MenuItem> _menuItems = const [
     MenuItem(
       label: 'Golden Chain',
@@ -67,11 +69,13 @@ class _HomeScreenState extends State<HomeScreen> {
     MenuItem(label: 'Qiblah Compass', icon: Icons.explore_outlined),
     MenuItem(label: 'Nasheeds', asset: 'assets/images/icons/nasheed.svg'),
     MenuItem(label: 'Duas', asset: 'assets/images/icons/dua.svg'),
+    MenuItem(label: 'Umrah\nQuick Reference', icon: Icons.mosque_outlined),
+    MenuItem(label: 'Taweez', icon: Icons.auto_awesome_outlined),
+    MenuItem(label: 'Prayer Times', icon: Icons.access_time_rounded),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final currentIndex = navIndexNotifier.value;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
 
@@ -149,12 +153,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ── Menu Grid + Full-Width Umrah Card ──────────────────
+  // ── Menu Grid ──────────────────
   Widget _buildGrid(BuildContext context, bool isDark, TextTheme textTheme) {
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 116),
           sliver: SliverGrid(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 3,
@@ -169,81 +173,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          sliver: SliverToBoxAdapter(
-            child: _buildUmrahBannerCard(context, isDark, textTheme),
-          ),
-        ),
       ],
-    );
-  }
-
-  Widget _buildUmrahBannerCard(
-    BuildContext context,
-    bool isDark,
-    TextTheme textTheme,
-  ) {
-    final iconColor = isDark
-        ? AppColors.darkCardIconColors[0]
-        : AppColors.lightCardIconColors[0];
-
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const UmrahQuickReferenceScreen(),
-          ),
-        );
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        decoration: BoxDecoration(
-          gradient: AppGradients.cardGradient(index: 0, isDark: isDark),
-          borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-          boxShadow: isDark
-              ? AppShadows.cardShadowDark
-              : AppShadows.cardShadowLight,
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.mosque_outlined, size: 36, color: iconColor),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Umrah Quick Reference',
-                    style: textTheme.labelLarge?.copyWith(
-                      color: iconColor,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'Hanafi Method · Ihram, Tawaf & Sa\'i',
-                    style: textTheme.labelSmall?.copyWith(
-                      color: iconColor.withOpacity(0.8),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right_rounded,
-              color: iconColor.withOpacity(0.85),
-              size: 26,
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -271,19 +201,31 @@ class _HomeScreenState extends State<HomeScreen> {
     TextTheme textTheme,
   ) {
     final item = _menuItems[index];
+    final palette = switch (index) { 12 => 0, 13 => 3, 14 => 4, _ => index };
     final iconColor = isDark
-        ? AppColors.darkCardIconColors[index %
+        ? AppColors.darkCardIconColors[palette %
               AppColors.darkCardIconColors.length]
-        : AppColors.lightCardIconColors[index %
+        : AppColors.lightCardIconColors[palette %
               AppColors.lightCardIconColors.length];
 
+    final label = Text(
+      item.label,
+      textAlign: TextAlign.center,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: textTheme.labelLarge?.copyWith(
+        color: iconColor,
+        fontSize: 15,
+        height: 1.3,
+      ),
+    );
     return GestureDetector(
       onTap: () => _handleNavigation(context, index),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOut,
         decoration: BoxDecoration(
-          gradient: AppGradients.cardGradient(index: index, isDark: isDark),
+          gradient: AppGradients.cardGradient(index: palette, isDark: isDark),
           borderRadius: BorderRadius.circular(AppTheme.cardRadius),
           boxShadow: isDark
               ? AppShadows.cardShadowDark
@@ -296,17 +238,9 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                item.label,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.labelLarge?.copyWith(
-                  color: iconColor,
-                  fontSize: 15,
-                  height: 1.3,
-                ),
-              ),
+              child: index < 12
+                  ? label
+                  : FittedBox(fit: BoxFit.scaleDown, child: label),
             ),
           ],
         ),
@@ -328,6 +262,9 @@ class _HomeScreenState extends State<HomeScreen> {
       const QiblahCompassPage(), // 9 — Qiblah Compass
       const NasheedsPage(), // 10 — Nasheeds
       const DuasPage(), // 11 — Duas
+      const UmrahQuickReferenceScreen(),
+      const TaweezPage(),
+      const PrayerTimesPage(),
     ];
 
     Navigator.push(context, MaterialPageRoute(builder: (_) => pages[index]));
