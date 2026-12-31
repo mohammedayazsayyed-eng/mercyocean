@@ -167,7 +167,7 @@ class _WeeklyDhikrPageState extends State<WeeklyDhikrPage> {
                 textAlign: TextAlign.justify,
               ),
               '.has-large-font-size': Style(
-                fontFamily: 'Neirizi',
+                fontFamily: 'alKitab',
                 fontSize: FontSize(22),
                 //fontWeight: FontWeight(700),
                 lineHeight: LineHeight(2.0),

@@ -1,9 +1,10 @@
+import 'pages/prayer_times_page.dart' show MercyAdhanHost;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mercyocean/pages/Contact.dart';
 import 'package:mercyocean/pages/ShaykhMehmat.dart';
 import 'package:mercyocean/pages/intro_page.dart';
-import 'package:mercyocean/pages/Shaykhnazim.dart';
+import 'package:mercyocean/pages/ShaykhNazim.dart';
 import 'package:mercyocean/widgets/bottom_nav_bar.dart';
 import 'package:mercyocean/widgets/tasbih_floating_button.dart';
 import 'package:qcf_quran_plus/qcf_quran_plus.dart';
@@ -12,8 +13,33 @@ import 'config/app_state.dart';
 import 'config/home_screen.dart';
 import 'splash_screen.dart';
 import 'package:mercyocean/service/api_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mercyocean/service/audio_speed.dart';
+import 'package:mercyocean/config/audio_config.dart';
 
-void main() => runApp(const MyApp());
+// Global notifier for the font script (false = Uthmani, true = IndoPak)
+final ValueNotifier<bool> isIndoPakNotifier = ValueNotifier(false);
+
+// Function to toggle and save the font preference
+Future<void> toggleFontScript(bool isIndoPak) async {
+  isIndoPakNotifier.value = isIndoPak;
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setBool('isIndoPakScript', isIndoPak);
+}
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  
+  final prefs = await SharedPreferences.getInstance();
+  final isDark = prefs.getBool('isDarkMode') ?? false;
+  themeNotifier.value = isDark ? ThemeMode.dark : ThemeMode.light;
+  // Load saved font script preference
+  final isIndoPak = prefs.getBool('isIndoPakScript') ?? false;
+  isIndoPakNotifier.value = isIndoPak;
+  await loadAudioSpeed();
+  await AudioConfig.init(); // audio host address (can change without an app update)
+
+  runApp(const MyApp());
+}
 
 // class MyApp extends StatelessWidget {
 //   const MyApp({super.key});
@@ -90,6 +116,7 @@ class _MyAppState extends State<MyApp> {
           darkTheme: AppTheme.dark,
           themeMode: currentMode,
           debugShowCheckedModeBanner: false,
+          builder: (context, child) => MercyAdhanHost(child: child!),
           home: _fontsLoaded ? const RootScreen() : const SplashScreen(),
         );
       },

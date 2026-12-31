@@ -167,7 +167,7 @@ class _DailyAwradPageState extends State<DailyAwradPage> {
                 textAlign: TextAlign.justify,
               ),
               'p.has-large-font-size': Style(
-                fontFamily: 'Neirizi',
+                fontFamily: 'alKitab',
                 fontSize: FontSize(22),
                 fontWeight: FontWeight(700),
                 lineHeight: LineHeight(2.0),

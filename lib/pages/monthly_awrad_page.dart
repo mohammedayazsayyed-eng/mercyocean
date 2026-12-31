@@ -1,5 +1,8 @@
-﻿import 'package:flutter/material.dart';
-import 'package:hijri/hijri_calendar.dart';
+import 'dart:async';
+import 'mercy_mumbai_calendar.dart';
+import 'prayer_times_page.dart' show mercyHijriClock;
+import 'package:flutter/material.dart';
+
 import '../config/app_theme.dart';
 import 'month_detail_page.dart';
 
@@ -26,22 +29,77 @@ class MonthlyAwradPage extends StatefulWidget {
   State<MonthlyAwradPage> createState() => _MonthlyAwradPageState();
 }
 
-class _MonthlyAwradPageState extends State<MonthlyAwradPage> {
+class _MonthlyAwradPageState extends State<MonthlyAwradPage>
+    with WidgetsBindingObserver {
   late int currentIslamicDay;
   late int currentIslamicMonth;
   late int currentIslamicYear;
 
+  Timer? _timer;
+  int _generation = 0;
+  DateTime? _base;
   @override
   void initState() {
     super.initState();
-    _calculateCurrentIslamicDate();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshCalendar();
   }
 
-  void _calculateCurrentIslamicDate() {
-    final hijri = HijriCalendar.now();
-    currentIslamicDay = hijri.hDay;
-    currentIslamicMonth = hijri.hMonth;
-    currentIslamicYear = hijri.hYear;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshCalendar();
+    } else {
+      _generation++;
+      _timer?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  String _label = '', _source = '';
+  Future<void> _refreshCalendar() async {
+    final generation = ++_generation;
+    _timer?.cancel();
+    final clock = await mercyHijriClock();
+    if (clock.mumbai) {
+      await MumbaiFeed.restore();
+    }
+    if (!mounted || generation != _generation) {
+      return;
+    }
+    void display() {
+      final h = MumbaiFeed.current.resolve(clock.base, clock.mumbai);
+      setState(() {
+        currentIslamicDay = h.day;
+        currentIslamicMonth = h.month;
+        currentIslamicYear = h.year;
+        _base = clock.base;
+        _label = clock.label.isEmpty
+            ? 'Set a location in Prayer Times for Maghrib rollover.'
+            : clock.solar
+            ? 'Changes at Maghrib · ${clock.label}'
+            : 'Maghrib unavailable · Using the civil date in ${clock.label}';
+        _source = h.confirmed ? '' : 'Estimated Hijri date';
+      });
+    }
+
+    display();
+    final now = DateTime.now();
+    final next = clock.next ?? DateTime(now.year, now.month, now.day + 1);
+    final delay = next.difference(now).inMilliseconds.clamp(0, 300000).toInt();
+    _timer = Timer(Duration(milliseconds: delay + 60), _refreshCalendar);
+    if (clock.mumbai) {
+      await MumbaiFeed.update(clock.base);
+      if (mounted && generation == _generation) {
+        display();
+      }
+    }
   }
 
   final List<IslamicMonth> islamicMonths = [
@@ -162,69 +220,81 @@ class _MonthlyAwradPageState extends State<MonthlyAwradPage> {
             children: [
               // ── App Bar ──────────────────────────
               _buildAppBar(context, isDark),
+              if (_base == null)
+                const Expanded(
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        // ── Current Date Card ─────────────
+                        _buildCurrentDateCard(isDark),
+                        const SizedBox(height: 24),
 
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      // ── Current Date Card ─────────────
-                      _buildCurrentDateCard(isDark),
-                      const SizedBox(height: 24),
-
-                      // ── Title ─────────────────────────
-                      ShaderMask(
-                        shaderCallback: (bounds) =>
-                            AppGradients.goldShimmer.createShader(bounds),
-                        child: const Text(
-                          'Islamic Months',
-                          style: TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
+                        // ── Title ─────────────────────────
+                        ShaderMask(
+                          shaderCallback: (bounds) =>
+                              AppGradients.goldShimmer.createShader(bounds),
+                          child: const Text(
+                            'Islamic Months',
+                            style: TextStyle(
+                              fontFamily: 'Poppins',
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
+                        const SizedBox(height: 12),
 
-                      // ── Months Grid ───────────────────
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          // Responsive childAspectRatio based on screen size
-                          double childAspectRatio = 0.75;
-                          if (constraints.maxWidth > 600) {
-                            childAspectRatio = 0.85;
-                          } else if (constraints.maxWidth < 350) {
-                            childAspectRatio = 0.65;
-                          }
+                        // ── Hint: months can be tapped ────
+                        _buildTapHintBanner(isDark),
+                        const SizedBox(height: 16),
 
-                          return GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 2,
-                                  crossAxisSpacing: 12,
-                                  mainAxisSpacing: 12,
-                                  childAspectRatio: childAspectRatio,
-                                ),
-                            itemCount: islamicMonths.length,
-                            itemBuilder: (context, index) {
-                              final month = islamicMonths[index];
-                              final isCurrent =
-                                  month.monthNumber == currentIslamicMonth;
-                              return _buildMonthCard(month, isCurrent, isDark);
-                            },
-                          );
-                        },
-                      ),
+                        // ── Months Grid ───────────────────
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            // Responsive childAspectRatio based on screen size
+                            double childAspectRatio = 0.75;
+                            if (constraints.maxWidth > 600) {
+                              childAspectRatio = 0.85;
+                            } else if (constraints.maxWidth < 350) {
+                              childAspectRatio = 0.65;
+                            }
 
-                      const SizedBox(height: 24),
-                    ],
+                            return GridView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                    childAspectRatio: childAspectRatio,
+                                  ),
+                              itemCount: islamicMonths.length,
+                              itemBuilder: (context, index) {
+                                final month = islamicMonths[index];
+                                final isCurrent =
+                                    month.monthNumber == currentIslamicMonth;
+                                return _buildMonthCard(
+                                  month,
+                                  isCurrent,
+                                  isDark,
+                                );
+                              },
+                            );
+                          },
+                        ),
+
+                        const SizedBox(height: 24),
+                      ],
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -271,7 +341,7 @@ class _MonthlyAwradPageState extends State<MonthlyAwradPage> {
             shaderCallback: (bounds) =>
                 AppGradients.goldShimmer.createShader(bounds),
             child: const Text(
-              'Hijri Calender',
+              'Hijri Calendar',
               style: TextStyle(
                 fontFamily: 'Poppins',
                 fontSize: 20,
@@ -324,15 +394,32 @@ class _MonthlyAwradPageState extends State<MonthlyAwradPage> {
             ],
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Based on your device\'s local timezone',
-            style: TextStyle(
-              color: Colors.white70,
-              fontSize: 11,
-              fontFamily: 'Nunito',
-              fontStyle: FontStyle.italic,
+          Text(
+            '$currentIslamicDay ${islamicMonths[currentIslamicMonth - 1].name} $currentIslamicYear AH',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 17,
             ),
           ),
+          const SizedBox(height: 8),
+          Text(
+            _label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+          ),
+          if (_source.isNotEmpty) const SizedBox(height: 6),
+          if (_source.isNotEmpty)
+            Text(
+              _source,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
         ],
       ),
     );
@@ -369,6 +456,38 @@ class _MonthlyAwradPageState extends State<MonthlyAwradPage> {
     );
   }
 
+  // ── Hint banner ──────────────────────────────────────────────
+  Widget _buildTapHintBanner(bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.gold.withValues(alpha: isDark ? 0.18 : 0.14),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.touch_app_rounded, color: AppColors.gold, size: 20),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              'Tap a month to read its wazifas',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: isDark ? AppColors.darkText : AppColors.lightText,
+                fontSize: 13,
+                fontFamily: 'Nunito',
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ── Month Card ───────────────────────────────────────────────
   Widget _buildMonthCard(IslamicMonth month, bool isCurrent, bool isDark) {
     final gradientColors = _getMonthGradient(month.monthNumber, isDark);
@@ -401,86 +520,122 @@ class _MonthlyAwradPageState extends State<MonthlyAwradPage> {
               : AppShadows.cardShadowLight,
         ),
         padding: const EdgeInsets.all(14),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (isCurrent)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  gradient: AppGradients.goldShimmer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Text(
-                  'Current',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontFamily: 'Nunito',
-                    fontWeight: FontWeight.w700,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (isCurrent)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: AppGradients.goldShimmer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'Current',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontFamily: 'Nunito',
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
-            if (isCurrent) const SizedBox(height: 8),
-            Text(
-              month.monthNumber.toString(),
-              style: TextStyle(
-                color: iconColor,
-                fontSize: 26,
-                fontFamily: 'Poppins',
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              month.name,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: iconColor,
-                fontSize: 20,
-                fontFamily: 'Nunito',
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              month.arabicName,
-              style: TextStyle(
-                color: iconColor.withOpacity(0.85),
-                fontSize: 25,
-                fontFamily: 'alKitab',
-                fontWeight: FontWeight(700),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              month.description,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: iconColor.withOpacity(0.7),
-                fontSize: 15,
-                fontFamily: 'Nunito',
-              ),
-            ),
-            // Coming soon indicator for months without content
-            if (month.slug == null) ...[
-              const SizedBox(height: 6),
+              if (isCurrent) const SizedBox(height: 8),
               Text(
-                'Coming Soon',
+                month.monthNumber.toString(),
                 style: TextStyle(
-                  color: iconColor.withOpacity(0.5),
-                  fontSize: 10,
-                  fontFamily: 'Nunito',
-                  fontStyle: FontStyle.italic,
+                  color: iconColor,
+                  fontSize: 26,
+                  fontFamily: 'Poppins',
+                  fontWeight: FontWeight.w700,
                 ),
               ),
+              const SizedBox(height: 6),
+              Text(
+                month.name,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: iconColor,
+                  fontSize: 20,
+                  fontFamily: 'Nunito',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                month.arabicName,
+                style: TextStyle(
+                  color: iconColor.withValues(alpha: 0.85),
+                  fontSize: 25,
+                  fontFamily: 'alKitab',
+                  fontWeight: FontWeight(700),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                month.description,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: iconColor.withValues(alpha: 0.7),
+                  fontSize: 12,
+                  fontFamily: 'Nunito',
+                ),
+              ),
+              // "Tap" hint for months that have wazifas
+              if (month.slug != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Tap for wazifas',
+                        style: TextStyle(
+                          color: iconColor,
+                          fontSize: 11,
+                          fontFamily: 'Nunito',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 13,
+                        color: iconColor,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              // Coming soon indicator for months without content
+              if (month.slug == null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Coming Soon',
+                  style: TextStyle(
+                    color: iconColor.withValues(alpha: 0.5),
+                    fontSize: 10,
+                    fontFamily: 'Nunito',
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

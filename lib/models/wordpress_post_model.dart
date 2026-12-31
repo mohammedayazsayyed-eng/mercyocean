@@ -1,4 +1,4 @@
-// import 'dart:convert';
+import '../utils/reading_corrections.dart';
 
 class WordpressPost {
   final int id;
@@ -24,7 +24,10 @@ class WordpressPost {
       id: json['id'],
       title: json['title']['rendered'] ?? '',
       excerpt: json['excerpt']['rendered'] ?? '',
-      content: json['content']['rendered'] ?? '',
+      content: correctedReading(
+        json['slug'] ?? '',
+        json['content']['rendered'] ?? '',
+      ),
       date: json['date'] ?? '',
       slug: json['slug'] ?? '',
       featuredImage: json['featured_media_src_url'],

@@ -1,7 +1,9 @@
+import 'package:mercyocean/widgets/mercy_reader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_html/flutter_html.dart';
 import '../config/app_theme.dart';
 import '../service/api_service.dart';
+import '../service/reading_zoom.dart';
 import '../utils/html_text_utils.dart';
 
 class HizbulAzamSectionPage extends StatefulWidget {
@@ -50,6 +52,7 @@ class _HizbulAzamSectionPageState extends State<HizbulAzamSectionPage> {
           child: Column(
             children: [
               _buildAppBar(context, isDark),
+              const MercyTextBar(),
               Expanded(child: _buildBody(isDark)),
             ],
           ),
@@ -92,21 +95,27 @@ class _HizbulAzamSectionPageState extends State<HizbulAzamSectionPage> {
             ),
           ),
 
-          const Spacer(),
-          ShaderMask(
-            shaderCallback: (bounds) =>
-                AppGradients.goldShimmer.createShader(bounds),
-            child: Text(
-              widget.title,
-              style: const TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
+          const SizedBox(width: 8),
+          Expanded(
+            child: ShaderMask(
+              shaderCallback: (bounds) =>
+                  AppGradients.goldShimmer.createShader(bounds),
+              child: Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
+          const SizedBox(width: 8),
 
           GestureDetector(
             onTap: () => setState(() => _showArabic = !_showArabic),
@@ -116,7 +125,7 @@ class _HizbulAzamSectionPageState extends State<HizbulAzamSectionPage> {
                 color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: AppColors.gold.withOpacity(0.6),
+                  color: AppColors.gold.withValues(alpha: 0.6),
                   width: 1.2,
                 ),
                 boxShadow: isDark
@@ -140,7 +149,7 @@ class _HizbulAzamSectionPageState extends State<HizbulAzamSectionPage> {
                       border: !_showArabic
                           ? null
                           : Border.all(
-                              color: AppColors.gold.withOpacity(0.4),
+                              color: AppColors.gold.withValues(alpha: 0.4),
                               width: 1,
                             ),
                     ),
@@ -172,7 +181,7 @@ class _HizbulAzamSectionPageState extends State<HizbulAzamSectionPage> {
                       border: _showArabic
                           ? null
                           : Border.all(
-                              color: AppColors.gold.withOpacity(0.4),
+                              color: AppColors.gold.withValues(alpha: 0.4),
                               width: 1,
                             ),
                     ),
@@ -243,105 +252,130 @@ class _HizbulAzamSectionPageState extends State<HizbulAzamSectionPage> {
           );
         }
 
-        final content = Html(
-          data: preventHyphenLineBreaks(
-            snapshot.data!
-                .replaceAll(
-                  // Matches the whole <style> ... </style> block and deletes it
-                  RegExp(
-                    r'<style\b[^>]*>[\s\S]*?</style>',
-                    caseSensitive: false,
-                  ),
-                  '',
-                )
-                .replaceAllMapped(
-                  // Matches <strong> whose text begins with a digit, e.g. "1. Step"
-                  RegExp(
-                    r'<strong\b([^>]*)>(\s*\d[^<]*)</strong>',
-                    caseSensitive: false,
-                  ),
-                  // Injects a green inline color so numbered steps stand out
-                  (m) =>
-                      '<strong${m[1]} style="color: ${isDark ? '#4ADE80' : '#0E7C3A'};">${m[2]}</strong>',
+        final cleanedHtml = preventHyphenLineBreaks(
+          snapshot.data!
+              .replaceAll(
+                // Matches the whole <style> ... </style> block and deletes it
+                RegExp(r'<style\b[^>]*>[\s\S]*?</style>', caseSensitive: false),
+                '',
+              )
+              .replaceAllMapped(
+                // Matches <strong> whose text begins with a digit, e.g. "1. Step"
+                RegExp(
+                  r'<strong\b([^>]*)>(\s*\d[^<]*)</strong>',
+                  caseSensitive: false,
                 ),
-          ),
-          style: {
-            'body': Style(
-              fontFamily: 'Nunito',
-              fontSize: FontSize(18),
-              color: isDark ? AppColors.darkText : AppColors.lightText,
-              lineHeight: LineHeight(1.7),
-              margin: Margins.zero,
-              padding: HtmlPaddings.zero,
-              textAlign: TextAlign.justify,
-            ),
-            'p': Style(
-              color: isDark ? AppColors.darkText : AppColors.lightText,
-              fontSize: FontSize(18),
-              margin: Margins.only(bottom: 12),
-              display: _showArabic ? Display.none : Display.block,
-              direction: TextDirection.ltr,
-              textAlign: TextAlign.justify,
-            ),
-            '*[lang="ar"]': Style(
-              fontFamily: 'Neirizi',
-              fontSize: FontSize(20),
-              lineHeight: LineHeight(2.0),
-              textAlign: TextAlign.justify,
-              direction: TextDirection.rtl,
-              margin: Margins.zero,
-              // Hide Arabic paragraphs when English is active
-              display: _showArabic ? Display.block : Display.none,
-            ),
-
-            'div': Style(
-              color: isDark ? AppColors.darkText : AppColors.lightText,
-            ),
-            'p.arabic-content': Style(
-              fontFamily: 'Neirizi',
-              fontSize: FontSize(22),
-              fontWeight: FontWeight(500),
-              lineHeight: LineHeight(2.0),
-              direction: TextDirection.rtl,
-              display: _showArabic ? Display.block : Display.none,
-              textAlign: TextAlign.justify,
-              margin: Margins.zero,
-              color: isDark ? AppColors.darkText : AppColors.lightText,
-            ),
-            'h1': Style(
-              fontFamily: 'Poppins',
-              color: AppColors.gold,
-              fontSize: FontSize(20),
-              fontWeight: FontWeight.w700,
-            ),
-            'h2': Style(
-              fontFamily: 'Poppins',
-              color: AppColors.gold,
-              fontSize: FontSize(22),
-              fontWeight: FontWeight.w700,
-            ),
-            'h3': Style(
-              fontFamily: 'Poppins',
-              color: AppColors.gold,
-              fontSize: FontSize(20),
-              fontWeight: FontWeight.w700,
-            ),
-            'h4': Style(
-              fontFamily: 'Poppins',
-              color: AppColors.gold,
-              fontSize: FontSize(18),
-              fontWeight: FontWeight.w700,
-            ),
-            'img': Style(
-              width: Width(100, Unit.percent),
-              display: Display.block,
-            ),
-          },
+                // Injects a green inline color so numbered steps stand out
+                (m) =>
+                    '<strong${m[1]} style="color: ${isDark ? '#4ADE80' : '#0E7C3A'};">${m[2]}</strong>',
+              ),
         );
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: content,
+        return ValueListenableBuilder<double>(
+          valueListenable: readingZoomNotifier,
+          builder: (context, scale, _) {
+            return ReadingPinchZoom(
+              child: MercyScroll(
+                section: 'hizbul_azam_section_page.${widget.slug}',
+                arabic: _showArabic,
+                scale: scale,
+                padding: const EdgeInsets.fromLTRB(21, 8, 21, 40),
+                child: MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(scale)),
+                  child: Html(
+                    data: mercyPassages(cleanedHtml),
+                    style: {
+                      'span.mercy-flower': Style(
+                        color: isDark
+                            ? const Color(0xffdcba70)
+                            : const Color(0xff967024),
+                      ),
+
+                      'body': Style(
+                        fontFamily: 'Nunito',
+                        fontSize: FontSize(18),
+                        color: isDark
+                            ? AppColors.darkText
+                            : AppColors.lightText,
+                        lineHeight: LineHeight(1.8),
+                        margin: Margins.zero,
+                        padding: HtmlPaddings.zero,
+                        textAlign: TextAlign.left,
+                      ),
+                      'p': Style(
+                        color: isDark
+                            ? AppColors.darkText
+                            : AppColors.lightText,
+                        fontSize: FontSize(18),
+                        margin: Margins.only(bottom: 18),
+                        display: _showArabic ? Display.none : Display.block,
+                        direction: TextDirection.ltr,
+                        textAlign: TextAlign.left,
+                      ),
+                      '*[lang="ar"]': Style(
+                        fontFamily: 'alKitab',
+                        fontSize: FontSize(24),
+                        lineHeight: LineHeight(2.1),
+                        textAlign: TextAlign.right,
+                        direction: TextDirection.rtl,
+                        margin: Margins.only(bottom: 13),
+                        // Hide Arabic paragraphs when English is active
+                        display: _showArabic ? Display.block : Display.none,
+                      ),
+                      'div': Style(
+                        color: isDark
+                            ? AppColors.darkText
+                            : AppColors.lightText,
+                      ),
+                      'p.arabic-content': Style(
+                        fontFamily: 'alKitab',
+                        fontSize: FontSize(24),
+                        fontWeight: const FontWeight(500),
+                        lineHeight: LineHeight(2.1),
+                        direction: TextDirection.rtl,
+                        display: _showArabic ? Display.block : Display.none,
+                        textAlign: TextAlign.right,
+                        margin: Margins.only(bottom: 13),
+                        color: isDark
+                            ? AppColors.darkText
+                            : AppColors.lightText,
+                      ),
+                      'h1': Style(
+                        fontFamily: 'Poppins',
+                        color: AppColors.gold,
+                        fontSize: FontSize(20),
+                        fontWeight: FontWeight.w700,
+                      ),
+                      'h2': Style(
+                        fontFamily: 'Poppins',
+                        color: AppColors.gold,
+                        fontSize: FontSize(22),
+                        fontWeight: FontWeight.w700,
+                      ),
+                      'h3': Style(
+                        fontFamily: 'Poppins',
+                        color: AppColors.gold,
+                        fontSize: FontSize(20),
+                        fontWeight: FontWeight.w700,
+                      ),
+                      'h4': Style(
+                        fontFamily: 'Poppins',
+                        color: AppColors.gold,
+                        fontSize: FontSize(18),
+                        fontWeight: FontWeight.w700,
+                      ),
+                      'img': Style(
+                        width: Width(100, Unit.percent),
+                        display: Display.block,
+                      ),
+                    },
+                  ),
+                ),
+              ),
+            );
+          },
         );
       },
     );

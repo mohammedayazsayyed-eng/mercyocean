@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import '../service/api_service.dart';
 import '../models/dua_model.dart';
 import '../config/app_theme.dart';
+import 'mawlana_shaykh_nazim_dua_page.dart';
+import 'grand_dua_page.dart';
+import 'rabbana_duas_page.dart';
 
 class DuasPage extends StatefulWidget {
   const DuasPage({super.key});
@@ -43,7 +46,7 @@ class _DuasPageState extends State<DuasPage> {
     );
   }
 
-  // ── App Bar ─────────────────────────────────────────────────
+  // App Bar
   Widget _buildAppBar(BuildContext context, bool isDark) {
     return Container(
       decoration: BoxDecoration(
@@ -98,7 +101,7 @@ class _DuasPageState extends State<DuasPage> {
     );
   }
 
-  // ── Body ─────────────────────────────────────────────────────
+  // Body
   Widget _buildBody(BuildContext context, bool isDark) {
     return FutureBuilder<List<Dua>?>(
       future: _duaListFuture,
@@ -147,7 +150,7 @@ class _DuasPageState extends State<DuasPage> {
                   const SizedBox(height: 24),
                   ElevatedButton(
                     onPressed: () => setState(() {
-                      _duaListFuture = _apiService.getAllDuas();
+                      _duaListFuture = _apiService.getRabbanaDua('app-rabbana-duas');
                     }),
                     child: const Text('Try Again'),
                   ),
@@ -181,7 +184,6 @@ class _DuasPageState extends State<DuasPage> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-
                   const SizedBox(height: 8),
                   Text(
                     'Check back later for more duas',
@@ -200,18 +202,267 @@ class _DuasPageState extends State<DuasPage> {
           );
         }
 
+        // All "Rabbana ..." duas are gathered into ONE card that opens them
+        // together on a single page. The card sits where the first one was.
+        final entries = _groupRabbanaDuas(duas);
+
         return ListView.builder(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          itemCount: duas.length,
+          itemCount: entries.length + 2,
           itemBuilder: (context, index) {
-            return _buildDuaCard(context, isDark, duas[index], index);
+            if (index == 0) {
+              return _buildFeaturedMawlanaDuaCard(context, isDark);
+            }
+            if (index == 1) {
+              return _buildFeaturedGrandDuaCard(context, isDark);
+            }
+            final entry = entries[index - 2];
+            if (entry is List<Dua>) {
+              return _buildRabbanaGroupCard(context, isDark, entry, index - 2);
+            }
+            return _buildDuaCard(context, isDark, entry as Dua, index - 2);
           },
         );
       },
     );
   }
 
-  // ── Dua Card ────────────────────────────────────────────────
+  bool _isRabbana(Dua d) =>
+      (d.title ?? '').trim().toLowerCase().startsWith('rabbana');
+
+  // Returns the list to show: normal Dua items, with all the Rabbana duas
+  // replaced by one List<Dua> entry (only when there are at least 2).
+  List<Object> _groupRabbanaDuas(List<Dua> duas) {
+    final rabbana = duas.where(_isRabbana).toList();
+    if (rabbana.length < 2) return List<Object>.from(duas);
+    final out = <Object>[];
+    bool placed = false;
+    for (final d in duas) {
+      if (_isRabbana(d)) {
+        if (!placed) {
+          out.add(rabbana);
+          placed = true;
+        }
+      } else {
+        out.add(d);
+      }
+    }
+    return out;
+  }
+
+  // Featured Mawlana Shaykh Nazim Dua Card
+  Widget _buildFeaturedMawlanaDuaCard(BuildContext context, bool isDark) {
+    return _buildFeaturedCard(
+      context,
+      isDark,
+      title: 'Dua by Grandshaykh, Shaykh Nazim QSA',
+      subtitle: 'Grand Supplication • Listen & Read',
+      icon: Icons.play_arrow_rounded,
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => MawlanaShaykhNazimDuaPage(),
+          ),
+        );
+      },
+    );
+  }
+
+  // Featured Grand Transmitted Dua Card
+  Widget _buildFeaturedGrandDuaCard(BuildContext context, bool isDark) {
+    return _buildFeaturedCard(
+      context,
+      isDark,
+      title: 'The Grand Transmitted Dua',
+      subtitle: 'Shaykh Abdullah ad-Daghestani QSA • Read in 4 languages',
+      icon: Icons.menu_book_rounded,
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const GrandDuaPage()),
+        );
+      },
+    );
+  }
+
+  // Card for all Rabbana duas together
+  Widget _buildRabbanaGroupCard(
+    BuildContext context,
+    bool isDark,
+    List<Dua> group,
+    int index,
+  ) {
+    final gradientIndex = index % AppColors.lightCardGradients.length;
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => RabbanaDuasPage(duas: group)),
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+          borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+          boxShadow: isDark
+              ? AppShadows.cardShadowDark
+              : AppShadows.cardShadowLight,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: isDark
+                        ? AppColors.darkCardGradients[gradientIndex]
+                        : AppColors.lightCardGradients[gradientIndex],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Icon(
+                    Icons.auto_stories_rounded,
+                    size: 22,
+                    color: isDark
+                        ? AppColors.darkCardIconColors[gradientIndex]
+                        : AppColors.lightCardIconColors[gradientIndex],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Rabbana Duas',
+                      style: TextStyle(
+                        fontFamily: 'Nunito',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: isDark
+                            ? AppColors.darkText
+                            : AppColors.lightText,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${group.length} duas • all on one page',
+                      style: TextStyle(
+                        fontFamily: 'Nunito',
+                        fontSize: 12,
+                        color: isDark
+                            ? AppColors.darkSubText
+                            : AppColors.lightSubText,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 16,
+                color: isDark ? AppColors.darkSubText : AppColors.lightSubText,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Gold-bordered featured card (used for the two big duas at the top)
+  Widget _buildFeaturedCard(
+    BuildContext context,
+    bool isDark, {
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+          borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+          border: Border.all(
+            color: AppColors.gold.withValues(alpha: 0.6),
+            width: 1.4,
+          ),
+          boxShadow: isDark
+              ? AppShadows.cardShadowDark
+              : AppShadows.cardShadowLight,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  gradient: AppGradients.goldShimmer,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Icon(icon, color: Colors.white, size: 26),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: isDark
+                            ? AppColors.darkText
+                            : AppColors.lightText,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontFamily: 'Nunito',
+                        fontSize: 12,
+                        color: AppColors.gold,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 16,
+                color: AppColors.gold,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Dua Card
   Widget _buildDuaCard(BuildContext context, bool isDark, Dua dua, int index) {
     final gradientIndex = index % AppColors.lightCardGradients.length;
 
@@ -241,7 +492,7 @@ class _DuasPageState extends State<DuasPage> {
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              // ── Number circle ────────────────────
+              // Number circle
               Container(
                 width: 46,
                 height: 46,
@@ -272,12 +523,11 @@ class _DuasPageState extends State<DuasPage> {
 
               const SizedBox(width: 14),
 
-              // ── Dua details ─────────────────────
+              // Dua details
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Title
                     Text(
                       dua.title ?? 'Dua',
                       style: TextStyle(
@@ -292,7 +542,6 @@ class _DuasPageState extends State<DuasPage> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 4),
-                    // Category + Occasion
                     Text(
                       '${dua.category ?? 'General'} • ${dua.occasion ?? 'Anytime'}',
                       style: TextStyle(
@@ -306,26 +555,13 @@ class _DuasPageState extends State<DuasPage> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 6),
-                    // Arabic dua preview
-                    // if (dua.duaText != null)
-                    //   Text(
-                    //     dua.duaText!,
-                    //     style: const TextStyle(
-                    //       fontFamily: 'alKitab',
-                    //       fontSize: 14,
-                    //       // height: 1.6,
-                    //     ),
-                    //     maxLines: 2,
-                    //     overflow: TextOverflow.ellipsis,
-                    //     textAlign: TextAlign.right,
-                    //   ),
                   ],
                 ),
               ),
 
               const SizedBox(width: 12),
 
-              // ── Arrow icon ──────────────────────
+              // Arrow icon
               Icon(
                 Icons.arrow_forward_ios_rounded,
                 size: 16,
@@ -338,7 +574,7 @@ class _DuasPageState extends State<DuasPage> {
     );
   }
 
-  // ── Dua Detail Sheet ────────────────────────────────────────
+  // Dua Detail Sheet
   Widget _buildDuaDetailSheet(BuildContext context, bool isDark, Dua dua) {
     return DraggableScrollableSheet(
       expand: false,
@@ -353,7 +589,6 @@ class _DuasPageState extends State<DuasPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // ── Header ──────────────────────
                 Center(
                   child: Container(
                     width: 40,
@@ -367,7 +602,6 @@ class _DuasPageState extends State<DuasPage> {
 
                 const SizedBox(height: 24),
 
-                // ── Title ───────────────────────
                 Text(
                   dua.title ?? 'Dua',
                   style: const TextStyle(
@@ -380,7 +614,6 @@ class _DuasPageState extends State<DuasPage> {
 
                 const SizedBox(height: 8),
 
-                // ── Metadata ────────────────────
                 Row(
                   children: [
                     Container(
@@ -389,7 +622,7 @@ class _DuasPageState extends State<DuasPage> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.gold.withOpacity(0.1),
+                        color: AppColors.gold.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -409,7 +642,7 @@ class _DuasPageState extends State<DuasPage> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.gold.withOpacity(0.1),
+                        color: AppColors.gold.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -427,7 +660,6 @@ class _DuasPageState extends State<DuasPage> {
 
                 const SizedBox(height: 20),
 
-                // ── Description ─────────────────
                 if (dua.description != null && dua.description!.isNotEmpty)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -459,7 +691,6 @@ class _DuasPageState extends State<DuasPage> {
                     ],
                   ),
 
-                // ── Arabic Dua ──────────────────
                 if (dua.duaText != null && dua.duaText!.isNotEmpty)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -484,14 +715,14 @@ class _DuasPageState extends State<DuasPage> {
                               : AppColors.lightSurface,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: AppColors.gold.withOpacity(0.3),
+                            color: AppColors.gold.withValues(alpha: 0.3),
                             width: 1,
                           ),
                         ),
                         child: Text(
                           dua.duaText!.replaceAll('<br/>', '\n'),
                           style: const TextStyle(
-                            fontFamily: 'Neirizi',
+                            fontFamily: 'alKitab',
                             fontWeight: FontWeight.w600,
                             fontSize: 22,
                             height: 3.0,
@@ -505,7 +736,6 @@ class _DuasPageState extends State<DuasPage> {
                     ],
                   ),
 
-                // ── Transliteration ─────────────────
                 if (dua.transliteration != null &&
                     dua.transliteration!.isNotEmpty)
                   Column(
@@ -531,7 +761,7 @@ class _DuasPageState extends State<DuasPage> {
                               : AppColors.lightBackground,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: AppColors.gold.withOpacity(0.2),
+                            color: AppColors.gold.withValues(alpha: 0.2),
                             width: 1,
                           ),
                         ),
@@ -552,7 +782,6 @@ class _DuasPageState extends State<DuasPage> {
                     ],
                   ),
 
-                // ── Translation ─────────────────
                 if (dua.duaTranslation != null &&
                     dua.duaTranslation!.isNotEmpty)
                   Column(
@@ -578,7 +807,7 @@ class _DuasPageState extends State<DuasPage> {
                               : AppColors.lightBackground,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: AppColors.gold.withOpacity(0.2),
+                            color: AppColors.gold.withValues(alpha: 0.2),
                             width: 1,
                           ),
                         ),

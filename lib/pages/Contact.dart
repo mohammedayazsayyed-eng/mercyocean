@@ -1,9 +1,21 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_html/flutter_html.dart';
 import 'package:mercyocean/config/app_theme.dart';
 import 'package:mercyocean/config/app_state.dart';
 import 'package:mercyocean/models/wordpress_post_model.dart';
 import 'package:mercyocean/service/api_service.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+// Official contact details shown on the Contact page.
+const String _kWhatsappNumber = '919082612604'; // country code + number, digits only
+const String _kWhatsappDisplay = '+91 90826 12604';
+const String _kWhatsappMessage =
+    "Assalamu alaikum, I'm writing from the Mercy Oceans app.";
+const String _kContactEmail = 'indianaqshbandi@gmail.com';
+const String _kEmailSubject = 'Mercy Oceans app query';
 
 class ContactUs extends StatefulWidget {
   const ContactUs({super.key});
@@ -45,6 +57,67 @@ class _ContactUsState extends State<ContactUs> {
           _isLoading = false;
         });
       }
+    }
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  // Opens a chat with the official number, with a ready-made first message.
+  Future<void> _openWhatsApp() async {
+    final uri = Uri.parse(
+      'https://wa.me/$_kWhatsappNumber?text=${Uri.encodeComponent(_kWhatsappMessage)}',
+    );
+    try {
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok) _snack('Could not open WhatsApp');
+    } catch (_) {
+      _snack('Could not open WhatsApp');
+    }
+  }
+
+  // Opens a new email to us. On iPhone it goes straight to Gmail when Gmail is
+  // installed, otherwise to the phone's default mail app. If neither works,
+  // the address is copied instead.
+  Future<void> _openEmail() async {
+    final subject = Uri.encodeComponent(_kEmailSubject);
+
+    if (Platform.isIOS) {
+      final gmail = Uri.parse(
+        'googlegmail://co?to=$_kContactEmail&subject=$subject',
+      );
+      try {
+        if (await canLaunchUrl(gmail)) {
+          if (await launchUrl(gmail, mode: LaunchMode.externalApplication)) {
+            return;
+          }
+        }
+      } catch (_) {}
+    }
+
+    final mailto = Uri.parse('mailto:$_kContactEmail?subject=$subject');
+    try {
+      if (await launchUrl(mailto, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {}
+
+    await Clipboard.setData(const ClipboardData(text: _kContactEmail));
+    _snack('Email address copied');
+  }
+
+  // Links inside the page content (phone, email, web) open outside the app.
+  Future<void> _openLink(String? url) async {
+    if (url == null || url.trim().isEmpty) return;
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null) return;
+    try {
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok) _snack('Could not open link');
+    } catch (_) {
+      _snack('Could not open link');
     }
   }
 
@@ -130,26 +203,143 @@ class _ContactUsState extends State<ContactUs> {
   }
 
   Widget _buildBody(BuildContext context, bool isDark) {
-    if (_isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.gold),
-      );
-    }
+    return ListView(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 16,
+      ).copyWith(top: 16, bottom: 24),
+      children: [
+        // Always shown, even when the page text cannot load.
+        _buildReachUsCard(isDark),
+        if (_isLoading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 40),
+            child: Center(
+              child: CircularProgressIndicator(color: AppColors.gold),
+            ),
+          )
+        else if (_error != null)
+          _buildError()
+        else if (_posts.isEmpty)
+          _buildEmpty(isDark)
+        else
+          for (final post in _posts) _buildContent(post, isDark),
+      ],
+    );
+  }
 
-    if (_error != null) {
-      return _buildError();
-    }
+  Widget _buildReachUsCard(bool isDark) {
+    final textColor = isDark ? AppColors.darkText : AppColors.lightText;
+    final subColor = isDark ? AppColors.darkSubText : AppColors.lightSubText;
 
-    if (_posts.isEmpty) {
-      return _buildEmpty(isDark);
-    }
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+        boxShadow: isDark
+            ? AppShadows.cardShadowDark
+            : AppShadows.cardShadowLight,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Text(
+                'Reach us directly',
+                style: TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.gold,
+                ),
+              ),
+            ),
+            _contactTile(
+              icon: Icons.chat_rounded,
+              title: 'WhatsApp',
+              subtitle: _kWhatsappDisplay,
+              onTap: _openWhatsApp,
+              textColor: textColor,
+              subColor: subColor,
+            ),
+            Divider(
+              height: 1,
+              indent: 72,
+              endIndent: 16,
+              color: subColor.withValues(alpha: 0.2),
+            ),
+            _contactTile(
+              icon: Icons.mail_outline_rounded,
+              title: 'Email',
+              subtitle: _kContactEmail,
+              onTap: _openEmail,
+              textColor: textColor,
+              subColor: subColor,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(top: 16),
-      itemCount: _posts.length,
-      itemBuilder: (context, index) {
-        return _buildContent(_posts[index], isDark);
-      },
+  Widget _contactTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    required Color textColor,
+    required Color subColor,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppColors.gold.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: AppColors.gold, size: 22),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontFamily: 'Nunito',
+                      fontSize: 14,
+                      color: subColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios_rounded, size: 14, color: subColor),
+          ],
+        ),
+      ),
     );
   }
 
@@ -170,6 +360,7 @@ class _ContactUsState extends State<ContactUs> {
             width: constraints.maxWidth,
             child: Html(
               data: post.content,
+              onLinkTap: (url, attributes, element) => _openLink(url),
               style: {
                 'body': Style(
                   fontFamily: 'Nunito',

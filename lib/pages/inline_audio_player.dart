@@ -50,9 +50,9 @@ class _InlineAudioPlayerState extends State<InlineAudioPlayer>
     _playerStateSubscription = _audioPlayer.playerStateStream.listen((state) {
       if (mounted) _onPlayerStateChanged(state);
     });
-    _durationSubscription = _audioPlayer.durationStream.listen(
-      (_) { if (mounted) setState(() {}); },
-    );
+    _durationSubscription = _audioPlayer.durationStream.listen((_) {
+      if (mounted) setState(() {});
+    });
 
     widget.activeAudioNotifier?.addListener(_onActiveAudioChanged);
     _initializeAudio();
@@ -179,7 +179,7 @@ class _InlineAudioPlayerState extends State<InlineAudioPlayer>
             border: Border.all(
               color: _isPlaying
                   ? Colors.transparent
-                  : AppColors.gold.withOpacity(0.4),
+                  : AppColors.gold.withValues(alpha: 0.4),
               width: 1.5,
             ),
             boxShadow: _isPlaying ? AppShadows.goldGlow : null,
